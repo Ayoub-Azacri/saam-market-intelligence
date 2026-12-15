@@ -1,0 +1,15 @@
+[project]
+name = "saam-eval"
+version = "0.1.0"
+description = "SAAM Market Intelligence quality, anti-hallucination, and Medallion SQL evaluation toolkit"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "python-dotenv>=1.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]

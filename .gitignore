@@ -2,5 +2,11 @@ node_modules
 .next
 .env
 .env.local
+.env.*.local
 *.tsbuildinfo
 next-env.d.ts
+.venv
+__pycache__
+.pytest_cache
+*.duckdb
+*.db
