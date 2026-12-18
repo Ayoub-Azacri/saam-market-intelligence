@@ -64,20 +64,32 @@ export function WelcomePreview({ draft, step, suggestions, generatedPost = '', g
   return (
     <aside className="wizard-preview" aria-labelledby="wizard-preview-title">
       <div className="wizard-preview-inner">
-        <div className="wizard-preview-kicker"><span aria-hidden="true" /> {generatedPost ? 'Exemple généré par l’agent' : 'Aperçu en direct'}</div>
+        <div className={`wizard-preview-kicker${generating ? ' is-generating' : ''}`}><span aria-hidden="true" /> {generating ? 'Rédaction en cours' : generatedPost ? 'Exemple généré par l’agent' : 'Aperçu en direct'}</div>
         <article className="wizard-preview-card">
+          {generating && <div className="ai-progress-bar" aria-hidden="true" />}
           <header className="wizard-preview-header">
             <span className="wizard-preview-icon"><Icon name="eye" size={20} /></span>
-            <div><h2 id="wizard-preview-title">{generatedPost ? 'Votre premier aperçu LinkedIn' : 'Aperçu de la publication'}</h2><p>{generatedPost ? 'Généré à partir de vos réponses de démo.' : 'Vos réponses prennent forme ici.'}</p></div>
+            <div><h2 id="wizard-preview-title">{generatedPost ? 'Votre premier aperçu LinkedIn' : 'Aperçu de la publication'}</h2><p>{generating ? 'L’agent adapte le ton à vos réponses…' : generatedPost ? 'Généré à partir de vos réponses de démo.' : 'Vos réponses prennent forme ici.'}</p></div>
           </header>
           <div className="wizard-post" aria-live="polite" aria-atomic="true">
             <p className="wizard-preview-topic">{generatedPost ? 'Post personnalisé · Démo' : previewLabels[step]}</p>
             <header className="wizard-post-author">
               <span className="wizard-avatar" aria-hidden="true">{Array.from(company).slice(0, 2).join('').toLocaleUpperCase('fr')}</span>
-              <div><strong>{company}</strong><span>{generatedPost ? 'Exemple généré en direct' : 'Exemple de publication'}</span></div>
+              <div><strong>{company}</strong><span>{generating ? 'Rédaction en cours…' : generatedPost ? 'Exemple généré en direct' : 'Exemple de publication'}</span></div>
             </header>
             {generating ? (
-              <p className="wizard-post-copy muted">Génération d’un exemple concret pour {company}…</p>
+              <div className="ai-loader" role="status" aria-label={`Rédaction d’un exemple concret pour ${company}`}>
+                <div className="ai-thinking-pill">
+                  <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span>L’agent rédige pour {company}</span>
+                </div>
+                <div className="ai-skel-lines" aria-hidden="true">
+                  <span style={{ width: '92%' }} />
+                  <span style={{ width: '100%' }} />
+                  <span style={{ width: '78%' }} />
+                  <span style={{ width: '64%', marginTop: 8 }} />
+                </div>
+              </div>
             ) : generatedPost ? (
               <p className="wizard-post-copy" style={{ whiteSpace: 'pre-line' }}>{generatedPost}</p>
             ) : (

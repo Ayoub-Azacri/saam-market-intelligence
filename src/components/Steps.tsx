@@ -1,4 +1,4 @@
-const steps = ['Angle', 'Relecture', 'Remise'];
+const steps = ['Angle et format', 'Relecture', 'Remise'];
 
 /** Les 3 étapes d'une génération : l'entreprise et le profil sont gérés dans « Mon profil ». */
 export function Steps({ current }: { current: number }) {
