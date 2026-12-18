@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { carnetKey, checkInvite, fail, json } from '@/lib/access';
 import { db, must } from '@/lib/db';
 import { buildProfile, validateProfileInput } from '@/lib/validate';
+import { welcomeIdentity } from '@/lib/welcome-auth';
 
 /** Crée ou met à jour le carnet (profil + réglages de veille). Le code du carnet n'est jamais stocké : seulement son hachage. */
 export async function POST(req: NextRequest) {
@@ -12,10 +13,13 @@ export async function POST(req: NextRequest) {
   if (!v.valid) return json({ errors: v.errors }, 400);
   const { profile, query } = buildProfile(v.input);
   const watch = v.input.frequency === 'Twice per week';
-  must(await db().from('carnets').upsert({
+  const identity = await welcomeIdentity().catch(() => null);
+  const row: Record<string, unknown> = {
     profile_key: profile.profile_key, startup_name: profile.startup_name, profile, query, watch_active: watch,
     schedule_days: profile.schedule.days, schedule_time: profile.schedule.time, last_activity: new Date().toISOString(),
-  }, { onConflict: 'profile_key' }), 'enregistrement du carnet');
+  };
+  if (identity?.user?.email) row.notify_email = identity.user.email;
+  must(await db().from('carnets').upsert(row, { onConflict: 'profile_key' }), 'enregistrement du carnet');
   return json({ ok: true, profile });
 }
 
