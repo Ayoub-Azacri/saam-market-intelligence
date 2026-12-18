@@ -54,10 +54,10 @@ export default function Privacy() {
       </ul>
 
       <h2>Cookies et stockage</h2>
-      <p>Ce site n’utilise aucun cookie de mesure ni de publicité. Il garde dans le stockage local de votre navigateur le code de votre carnet et votre code d’invitation, car l’application ne fonctionne pas sans eux. Aucune police n’est chargée depuis un service tiers.</p>
+      <p>Ce site n’utilise aucun cookie de mesure ni de publicité. Il garde dans le stockage local de votre navigateur l’identifiant technique de votre profil pour retrouver vos contenus. Aucune police n’est chargée depuis un service tiers.</p>
 
       <h2>Vos droits</h2>
-      <p>Vous pouvez à tout moment arrêter votre veille, modifier votre profil, <strong>télécharger toutes vos données</strong> ou <strong>supprimer votre carnet</strong> depuis la page <Link href="/carnet">Mon carnet</Link>, sans nous écrire. Pour l’accès, la rectification, la limitation ou l’opposition, écrivez {c.complete ? <>à <a href={'mailto:' + c.email}>{c.email}</a></> : 'au responsable du traitement'}. Vous pouvez aussi saisir la CNIL.</p>
+      <p>Vous pouvez à tout moment arrêter votre veille, modifier votre profil, <strong>télécharger toutes vos données</strong> ou <strong>supprimer votre profil</strong> depuis la page <Link href="/carnet">Mon profil</Link>, sans nous écrire. Pour l’accès, la rectification, la limitation ou l’opposition, écrivez {c.complete ? <>à <a href={'mailto:' + c.email}>{c.email}</a></> : 'au responsable du traitement'}. Vous pouvez aussi saisir la CNIL.</p>
 
       <h2 id="profil-editorial">Le profil éditorial de votre compte</h2>
       <p>Si vous créez un compte, Supabase gère votre adresse e-mail et votre connexion. Les réponses et les fichiers Markdown que vous choisissez d’enregistrer restent associés à votre compte jusqu’à leur suppression. Les cookies de connexion servent à vous reconnaître.</p>
