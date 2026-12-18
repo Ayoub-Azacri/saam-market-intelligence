@@ -6,7 +6,37 @@ const safe = {
   del: (k: string) => { try { localStorage.removeItem(k); } catch { /* idem */ } },
 };
 export const store = {
-  carnet: () => safe.get('fpa.carnet'), setCarnet: (v: string) => safe.set('fpa.carnet', v), clearCarnet: () => safe.del('fpa.carnet'),
+  carnet: () => safe.get('fpa.carnet'),
+  setCarnet: (v: string) => {
+    safe.set('fpa.carnet', v);
+    const owner = safe.get('fpa.owner');
+    if (owner && v) safe.set('fpa.carnet.' + owner, v);
+  },
+  clearCarnet: () => safe.del('fpa.carnet'),
+  syncOwner: (userId: string) => {
+    if (!userId) return;
+    const prevOwner = safe.get('fpa.owner');
+    const current = safe.get('fpa.carnet');
+    const hashCode = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '').trim() : '';
+    if (prevOwner && prevOwner !== userId) {
+      if (current && current !== hashCode) safe.set('fpa.carnet.' + prevOwner, current);
+      const saved = safe.get('fpa.carnet.' + userId);
+      if (saved) safe.set('fpa.carnet', saved);
+      else if (!hashCode) safe.del('fpa.carnet');
+    } else if (!prevOwner) {
+      const saved = safe.get('fpa.carnet.' + userId);
+      if (saved) safe.set('fpa.carnet', saved);
+      else if (current && current !== hashCode) safe.del('fpa.carnet');
+    }
+    safe.set('fpa.owner', userId);
+  },
+  signOutClear: () => {
+    const owner = safe.get('fpa.owner');
+    const current = safe.get('fpa.carnet');
+    if (owner && current) safe.set('fpa.carnet.' + owner, current);
+    safe.del('fpa.carnet');
+    safe.del('fpa.owner');
+  },
   invite: () => safe.get('fpa.invite'), setInvite: (v: string) => safe.set('fpa.invite', v),
 };
 
