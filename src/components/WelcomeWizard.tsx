@@ -2,47 +2,84 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { blank, exampleOptions, fileLimit, fileSchema, goals, limits, numberOfFiles, previewText, profileSchema, questions, sizes, tones, values, type Draft, type Suggestion, type WelcomeProfile } from '@/lib/welcome-profile';
+import { blank, fileLimit, fileSchema, goals, limits, numberOfFiles, profileSchema, questions, tones, type Draft, type WelcomeProfile } from '@/lib/welcome-profile';
 
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
+import { VoiceInputButton } from '@/components/VoiceInputButton';
 import { WelcomeBrand, WelcomeChoices, WelcomePreview, WelcomeStepper } from '@/components/WelcomePreview';
 
+/** 9 étapes actives (étapes 04 équipe, 06 alternatives et 08 convictions retirées selon décision CMO5). */
+const ACTIVE_STEPS = [0, 1, 2, 4, 6, 8, 9, 10, 11] as const;
+
+const REVIEW_ICONS: Record<number, IconName> = {
+  0: 'building',
+  1: 'pen',
+  2: 'upload',
+  4: 'users',
+  6: 'bolt',
+  8: 'target',
+  9: 'shield',
+  10: 'chat',
+};
+
+const DEMO_PREFILL: Draft = {
+  ...blank,
+  company: 'SAAM Market Intelligence',
+  context: 'Nous aidons les fondateurs de startups B2B à transformer l’actualité de leur marché en posts et carrousels LinkedIn sourcés en quelques minutes.',
+  audience: 'Fondateurs B2B, CEO de PME tech et équipes marketing en France.',
+  tone: tones[2],
+  goal: goals[2],
+  limits: [limits[0], limits[2]],
+  instructions: 'Phrases courtes, ton concret de fondateur et aucune promesse non prouvée.',
+};
+
 export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProfile; demo?: boolean }) {
-  const [draft, setDraft] = useState<Draft>(initial ?? blank);
-  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<Draft>(initial ?? (demo ? DEMO_PREFILL : blank));
+  const [stepIdx, setStepIdx] = useState(0);
   const [editing, setEditing] = useState(false);
   const [done, setDone] = useState(false);
-  const [saved, setSaved] = useState(Boolean(initial));
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [custom, setCustom] = useState('');
+  const [customTone, setCustomTone] = useState('');
+  const [customGoal, setCustomGoal] = useState('');
+  const [customLimit, setCustomLimit] = useState('');
+  const [demoPost, setDemoPost] = useState('');
+  const [demoGenerating, setDemoGenerating] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
+
+  const step = ACTIVE_STEPS[stepIdx];
+  const lastIdx = ACTIVE_STEPS.length - 1;
   const [section, question, help] = questions[step];
-  const last = questions.length - 1;
-  useEffect(() => { if (first.current) first.current = false; else heading.current?.focus(); }, [step, done]);
+
+  useEffect(() => { if (first.current) first.current = false; else heading.current?.focus(); }, [stepIdx, done]);
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
     setError('');
-    if (['company', 'context', 'size', 'audience', 'files'].includes(key)) setSuggestions([]);
   }
-  function toggle<K extends 'competitors' | 'values' | 'limits', V extends Draft[K][number]>(key: K, value: V) {
-    const list = draft[key] as string[];
-    if (list.includes(value)) set(key, list.filter((v) => v !== value) as Draft[K]);
-    else if (list.length < 4) set(key, [...list, value] as Draft[K]);
-    else setError('Gardez au maximum quatre choix.');
+  function toggleLimit(value: string) {
+    const list = draft.limits;
+    if (list.includes(value)) set('limits', list.filter((v) => v !== value));
+    else if (list.length < 6) set('limits', [...list, value]);
+    else setError('Gardez au maximum six limites.');
   }
-  function go(target: number) { setError(''); setStep(target); }
+  function addCustomLimit() {
+    const value = customLimit.trim();
+    if (!value) return;
+    if (draft.limits.some((v) => v.toLocaleLowerCase('fr') === value.toLocaleLowerCase('fr'))) { setCustomLimit(''); return; }
+    if (draft.limits.length >= 6) { setError('Gardez au maximum six limites.'); return; }
+    set('limits', [...draft.limits, value]);
+    setCustomLimit('');
+  }
+  function go(targetIdx: number) { setError(''); setStepIdx(targetIdx); }
   function advance() {
-    go(editing ? last : step + 1);
+    go(editing ? lastIdx : stepIdx + 1);
     setEditing(false);
   }
   function back() {
-    go(editing ? last : step - 1);
+    go(editing ? lastIdx : stepIdx - 1);
     setEditing(false);
   }
   async function addFiles(event: React.ChangeEvent<HTMLInputElement>) {
@@ -59,57 +96,65 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
     } catch { setError('Ce fichier est vide ou illisible. Essayez avec un fichier .md en texte simple.'); }
     finally { setReading(false); }
   }
-  function addCompetitor() {
-    const value = custom.trim();
-    if (!value) return;
-    if (draft.competitors.some((v) => v.toLocaleLowerCase('fr') === value.toLocaleLowerCase('fr'))) { setCustom(''); return; }
-    if (draft.competitors.length >= 4) { setError('Gardez au maximum quatre choix.'); return; }
-    toggle('competitors', value); setCustom('');
-  }
-  async function suggest() {
-    setBusy(true); setError('');
+  async function generateDemoPreview(validated: WelcomeProfile) {
+    setDemoGenerating(true);
+    setDemoPost('');
     try {
-      if (demo) { setSuggestions(exampleOptions); return; }
-      const { company, context, size, audience, files } = draft;
-      const response = await fetch('/api/bienvenue/suggestions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, context, size, audience, files }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message);
-      setSuggestions(result.options);
-    } catch (cause) { setError(cause instanceof Error && cause.message && !cause.message.startsWith('Unexpected') ? cause.message : 'Les suggestions sont indisponibles. Ajoutez vos pistes ou continuez.'); }
-    finally { setBusy(false); }
-  }
-  async function removeProfile() {
-    setBusy(true); setError('');
-    try {
-      const response = await fetch('/api/bienvenue/profil', { method: 'DELETE' });
-      if (!response.ok) throw new Error();
-      setDraft(blank); setSaved(false); setDone(false); setEditing(false); setConfirmDelete(false); setSuggestions([]); setCustom(''); go(0);
-    } catch { setError('Votre profil n’a pas pu être supprimé. Réessayez dans un instant.'); }
-    finally { setBusy(false); }
+      const res = await fetch('/api/bienvenue/demo-post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company: validated.company,
+          context: validated.context,
+          audience: validated.audience,
+          tone: validated.tone,
+          goal: validated.goal,
+          limits: validated.limits,
+          instructions: validated.instructions,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.post) setDemoPost(json.post);
+    } catch { /* fallback to standard preview */ }
+    finally { setDemoGenerating(false); }
   }
   async function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step === 0 && draft.company.trim().length < 2) { setError('Saisissez un nom d’au moins deux caractères.'); return; }
-    if (step === 1 && draft.context.trim().length < 10) { setError('Ajoutez une courte phrase pour décrire votre activité.'); return; }
-    if ((step === 3 && !draft.size) || (step === 6 && !draft.tone)) { setError('Choisissez une option pour continuer.'); return; }
-    if (step < last) { advance(); return; }
-    const validated = profileSchema.safeParse(draft);
-    if (!validated.success) { setError('Vérifiez le récapitulatif avant de continuer.'); return; }
-    if (demo) { setDone(true); return; }
+    if (step === 0 && draft.company.trim().length < 2) { setError('Champ obligatoire : saisissez un nom d’au moins deux caractères.'); return; }
+    if (step === 1 && draft.context.trim().length < 10) { setError('Champ obligatoire : ajoutez une courte phrase pour décrire votre activité.'); return; }
+    if (step === 6 && draft.tone.trim().length < 2) { setError('Champ obligatoire : choisissez un ton ou saisissez le vôtre.'); return; }
+    if (stepIdx < lastIdx) { advance(); return; }
+    const validated = profileSchema.safeParse({ ...draft, size: draft.size || '' });
+    if (!validated.success) { setError('Vérifiez les champs obligatoires dans le récapitulatif avant de continuer.'); return; }
+    if (demo) {
+      setDone(true);
+      void generateDemoPreview(validated.data);
+      return;
+    }
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/bienvenue/profil', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(validated.data) });
       if (response.status === 401) throw new Error('Votre session a expiré. Reconnectez-vous dans un autre onglet, puis réessayez ici.');
       if (!response.ok) throw new Error('Votre profil n’a pas pu être enregistré. Réessayez dans un instant.');
-      setSaved(true); setDone(true);
+      setDone(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Réessayez dans un instant.'); }
     finally { setBusy(false); }
   }
 
-  const optional = [2, 4, 5, 7, 8, 9, 10].includes(step);
+  const required = [0, 1, 6].includes(step);
+  const optional = !required && step !== 11;
   const fieldId = 'welcome-value';
-  const selections = [...new Map([...suggestions.map((s) => s.label), ...draft.competitors].map((label) => [label, label])).values()];
-  const review = [draft.company, draft.context, draft.files.map((f) => f.name).join(', '), draft.size, draft.audience, draft.competitors.join(', '), draft.tone, draft.values.join(', '), draft.goal, draft.limits.join(', '), draft.instructions];
+  const reviewValues: Record<number, string> = {
+    0: draft.company,
+    1: draft.context,
+    2: draft.files.map((f) => f.name).join(', '),
+    4: draft.audience,
+    6: draft.tone,
+    8: draft.goal,
+    9: draft.limits.join(', '),
+    10: draft.instructions,
+  };
+  const limitOptions = [...new Set([...limits, ...draft.limits])];
 
   return (
     <div className="welcome-wizard">
@@ -117,52 +162,85 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
         <div className="wizard-main">
           <header className="wizard-top">
             <WelcomeBrand />
-            {demo ? <span className="wizard-tag" title="Rien n’est enregistré">Mode démo</span> : <form action="/auth/deconnexion" method="post"><button className="link-btn">Se déconnecter</button></form>}
+            {!demo && (
+              <form action="/auth/deconnexion" method="post"><button className="link-btn">Se déconnecter</button></form>
+            )}
           </header>
-          {!done && <WelcomeStepper step={step} />}
+          {!done && <WelcomeStepper step={step} total={ACTIVE_STEPS.length} index={stepIdx} />}
           <section className="wizard-question" aria-labelledby="welcome-heading">
             {done ? <>
               <p className="wizard-eyebrow"><Icon name="check" size={18} /> Parcours terminé</p>
-              <h1 ref={heading} id="welcome-heading" tabIndex={-1}>{demo ? 'Vous avez fait le tour.' : 'Votre profil est prêt.'}</h1>
-              <p className="wizard-help">{demo ? 'Vous avez essayé le parcours sans créer de compte ni enregistrer vos réponses.' : 'Vous pouvez modifier vos réponses ou reprendre le nom et la description de votre entreprise dans le carnet de rédaction.'}</p>
+              <h1 ref={heading} id="welcome-heading" tabIndex={-1}>{demo ? 'Voici un premier aperçu.' : 'Votre profil est prêt.'}</h1>
+              <p className="wizard-help">
+                {demo
+                  ? demoGenerating
+                    ? 'L’agent rédige un exemple de post LinkedIn à partir de vos réponses…'
+                    : 'Voici ce que l’agent produit à partir de vos réponses. Créez votre compte pour lancer la veille sur l’actualité réelle de votre marché et publier.'
+                  : 'Votre profil éditorial est enregistré. Vous pouvez lancer une veille et préparer votre premier contenu.'}
+              </p>
               <div className="wizard-nav">
-                <button type="button" className="btn ghost" onClick={() => { setDone(false); go(last); }}>Revoir mes réponses</button>
-                <Link className="btn" href={demo ? '/inscription' : '/?profil=1#entreprise'}>{demo ? 'Créer mon compte' : 'Préparer un brouillon'}<Icon name="arrow" /></Link>
+                <button type="button" className="btn ghost" onClick={() => { setDone(false); go(lastIdx); }}>Revoir mes réponses</button>
+                <Link className="btn" href={demo ? '/inscription' : '/generer'}>{demo ? 'Créer mon compte' : 'Préparer un brouillon'}<Icon name="arrow" /></Link>
               </div>
             </> : <form onSubmit={next} noValidate>
-              <p className="wizard-eyebrow">Étape {String(step + 1).padStart(2, '0')} / {questions.length}<span aria-hidden="true">·</span>{section}</p>
+              <p className="wizard-eyebrow">Étape {String(stepIdx + 1).padStart(2, '0')} / {String(ACTIVE_STEPS.length).padStart(2, '0')}<span aria-hidden="true">·</span>{section}</p>
               <h1 ref={heading} id="welcome-heading" tabIndex={-1}>{question}</h1>
               <p className="wizard-help" id="welcome-help">{help}</p>
               <fieldset key={step} className="wizard-field" disabled={busy || reading} aria-describedby="welcome-help"><legend className="sr-only">{question}</legend>
-                {step === 0 && <><label htmlFor={fieldId}>Nom de l’entreprise</label><input id={fieldId} value={draft.company} maxLength={100} autoComplete="organization" required aria-invalid={Boolean(error)} placeholder="Ex. Studio Sillage" onChange={(e) => set('company', e.target.value)} /></>}
-                {step === 1 && <><label htmlFor={fieldId}>Quelques mots sur votre activité</label><textarea id={fieldId} value={draft.context} maxLength={1800} required aria-invalid={Boolean(error)} placeholder="Ex. Nous aidons les petits commerces à vendre en ligne sans y passer leurs soirées." onChange={(e) => set('context', e.target.value)} /></>}
+                {step === 0 && <><label htmlFor={fieldId}>Nom de l’entreprise <span className="required-star" aria-hidden="true">*</span></label><input id={fieldId} value={draft.company} maxLength={100} autoComplete="organization" required aria-invalid={Boolean(error)} placeholder="Ex. Studio Sillage" onChange={(e) => set('company', e.target.value)} /></>}
+                {step === 1 && <><label htmlFor={fieldId}>Quelques mots sur votre activité <span className="required-star" aria-hidden="true">*</span></label><div className="textarea-wrap"><textarea id={fieldId} value={draft.context} maxLength={1800} required aria-invalid={Boolean(error)} placeholder="Ex. Nous aidons les petits commerces à vendre en ligne sans y passer leurs soirées." onChange={(e) => set('context', e.target.value)} /><VoiceInputButton onTranscript={(t) => set('context', [draft.context.trim(), t].filter(Boolean).join(' ').slice(0, 1800))} /></div></>}
                 {step === 2 && <>
                   <input className="sr-only wizard-file-input" id={fieldId} type="file" accept=".md" multiple disabled={draft.files.length >= numberOfFiles} onChange={addFiles} />
-                  <label className="wizard-file-picker" htmlFor={fieldId}><span className="wizard-choice-icon"><Icon name="upload" size={22} /></span><span>Importer des fichiers .md</span><span className="wizard-upload-help">3 fichiers maximum · 32 Ko chacun</span></label>
+                  <label className="wizard-file-picker" htmlFor={fieldId}><span className="wizard-choice-icon"><Icon name="upload" size={22} /></span><span>Importer des fichiers .md (facultatif)</span><span className="wizard-upload-help">3 fichiers maximum · 32 Ko chacun</span></label>
                   {draft.files.length > 0 && <ul className="welcome-files">{draft.files.map((file, i) => <li key={`${file.name}-${i}`}><span>{file.name}</span><button type="button" className="link-btn" aria-label={`Retirer ${file.name}`} onClick={() => set('files', draft.files.filter((_, index) => index !== i))}>Retirer</button></li>)}</ul>}
                 </>}
-                {step === 3 && <WelcomeChoices options={sizes} selected={draft.size ? [draft.size] : []} pick={(v) => set('size', v)} icons={['user', 'users', 'building', 'layers']} />}
-                {step === 4 && <><label htmlFor={fieldId}>Vos lecteurs</label><textarea id={fieldId} value={draft.audience} maxLength={320} placeholder="Ex. Des gérants de cafés qui ouvrent leur première boutique." onChange={(e) => set('audience', e.target.value)} /></>}
-                {step === 5 && <div className="wizard-alternatives">
-                  <div><button className="btn ghost small" type="button" onClick={suggest}>{busy ? 'Recherche en cours…' : demo ? 'Voir des exemples' : 'Me proposer des pistes'}</button><p className="help">{demo ? 'Ces exemples ne sont pas générés.' : 'Votre description et jusqu’à 1 200 caractères de chaque document seront envoyés à l’outil d’IA si vous cliquez.'}</p></div>
-                  {selections.length > 0 && <WelcomeChoices options={selections} selected={draft.competitors} pick={(v) => toggle('competitors', v)} list />}
-                  <div><label htmlFor={fieldId}>Une autre piste</label><div className="wizard-add"><input id={fieldId} value={custom} maxLength={64} placeholder="Ex. Le bouche-à-oreille" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); addCompetitor(); } }} /><button type="button" className="btn ghost small" onClick={addCompetitor}>Ajouter</button></div></div>
+                {step === 4 && <><label htmlFor={fieldId}>Vos lecteurs <span className="hint">(facultatif)</span></label><div className="textarea-wrap"><textarea id={fieldId} value={draft.audience} maxLength={320} placeholder="Ex. Des gérants de cafés qui ouvrent leur première boutique." onChange={(e) => set('audience', e.target.value)} /><VoiceInputButton onTranscript={(t) => set('audience', [draft.audience.trim(), t].filter(Boolean).join(' ').slice(0, 320))} /></div></>}
+                {step === 6 && <div className="wizard-alternatives">
+                  <WelcomeChoices options={tones} selected={draft.tone ? [draft.tone] : []} pick={(v) => { set('tone', v); setCustomTone(''); }} icons={['document', 'heart', 'bolt']} list />
+                  <div>
+                    <label htmlFor="custom-tone">Autre ton <span className="hint">(personnalisé)</span></label>
+                    <input id="custom-tone" value={customTone || (!tones.includes(draft.tone as any) ? draft.tone : '')} maxLength={70} aria-invalid={Boolean(error) && !draft.tone} placeholder="Ex. Pédagogique et concret" onChange={(e) => { setCustomTone(e.target.value); set('tone', e.target.value); }} />
+                  </div>
                 </div>}
-                {step === 6 && <WelcomeChoices options={tones} selected={draft.tone ? [draft.tone] : []} pick={(v) => set('tone', v)} icons={['document', 'heart', 'bolt']} list />}
-                {step === 7 && <WelcomeChoices options={values} selected={draft.values} pick={(v) => toggle('values', v)} icons={['chat', 'check', 'eye', 'shield']} />}
-                {step === 8 && <WelcomeChoices options={goals} selected={draft.goal ? [draft.goal] : []} pick={(v) => set('goal', draft.goal === v ? '' : v)} icons={['eye', 'pen', 'target', 'chat']} />}
-                {step === 9 && <WelcomeChoices options={limits} selected={draft.limits} pick={(v) => toggle('limits', v)} icons={['shield', 'chat', 'document', 'user']} />}
-                {step === 10 && <><label htmlFor={fieldId}>Vos consignes</label><textarea id={fieldId} value={draft.instructions} maxLength={800} placeholder="Ex. Tutoyer mes lecteurs. Éviter les points d’exclamation." onChange={(e) => set('instructions', e.target.value)} /></>}
-                {step === last && <dl className="welcome-review">{review.map((value, i) => <div key={questions[i][0]}><dt>{questions[i][0]}</dt><dd><span>{value || 'Non renseigné'}</span><button type="button" className="link-btn" aria-label={`Modifier : ${questions[i][0]}`} onClick={() => { setEditing(true); go(i); }}>Modifier</button></dd></div>)}</dl>}
+                {step === 8 && <div className="wizard-alternatives">
+                  <WelcomeChoices options={goals} selected={draft.goal ? [draft.goal] : []} pick={(v) => { set('goal', draft.goal === v ? '' : v); setCustomGoal(''); }} icons={['eye', 'pen', 'target', 'chat']} />
+                  <div>
+                    <label htmlFor="custom-goal">Autre objectif <span className="hint">(facultatif)</span></label>
+                    <input id="custom-goal" value={customGoal || (!goals.includes(draft.goal as any) ? draft.goal : '')} maxLength={100} placeholder="Ex. Recruter des profils tech ou lancer un produit" onChange={(e) => { setCustomGoal(e.target.value); set('goal', e.target.value); }} />
+                  </div>
+                </div>}
+                {step === 9 && <div className="wizard-alternatives">
+                  <WelcomeChoices options={limitOptions} selected={draft.limits} pick={toggleLimit} icons={['shield', 'chat', 'document', 'user']} />
+                  <div>
+                    <label htmlFor="custom-limit">Ajouter une autre limite <span className="hint">(facultatif)</span></label>
+                    <div className="wizard-add">
+                      <input id="custom-limit" value={customLimit} maxLength={70} placeholder="Ex. Ne jamais citer nos concurrents" onChange={(e) => setCustomLimit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); addCustomLimit(); } }} />
+                      <button type="button" className="btn ghost small" onClick={addCustomLimit}>Ajouter</button>
+                    </div>
+                  </div>
+                </div>}
+                {step === 10 && <><label htmlFor={fieldId}>Vos consignes <span className="hint">(facultatif)</span></label><div className="textarea-wrap"><textarea id={fieldId} value={draft.instructions} maxLength={800} placeholder="Ex. Tutoyer mes lecteurs. Éviter les points d’exclamation." onChange={(e) => set('instructions', e.target.value)} /><VoiceInputButton onTranscript={(t) => set('instructions', [draft.instructions.trim(), t].filter(Boolean).join(' ').slice(0, 800))} /></div></>}
+                {step === 11 && <dl className="welcome-review">{ACTIVE_STEPS.slice(0, -1).map((qIndex, idx) => (
+                  <div key={questions[qIndex][0]} className="welcome-review-row">
+                    <div className="welcome-review-body">
+                      <dt className="welcome-review-title">
+                        <span className="welcome-review-icon" aria-hidden="true"><Icon name={REVIEW_ICONS[qIndex] ?? 'document'} size={16} /></span>
+                        <span>{questions[qIndex][0]}</span>
+                      </dt>
+                      <dd>{reviewValues[qIndex] || 'Non renseigné'}</dd>
+                    </div>
+                    <button type="button" className="link-btn welcome-review-edit" aria-label={`Modifier : ${questions[qIndex][0]}`} onClick={() => { setEditing(true); go(idx); }}>Modifier</button>
+                  </div>
+                ))}</dl>}
               </fieldset>
               {reading && <p className="help" role="status">Lecture des fichiers…</p>}
-              {busy && <p className="help" role="status">{step === 5 ? 'Recherche de pistes…' : 'Enregistrement…'}</p>}
+              {busy && <p className="help" role="status">Enregistrement…</p>}
               {error && <p className="field-error" role="alert">{error}</p>}
               <div className="wizard-nav">
-                {step > 0 || editing ? <button type="button" className="btn ghost" disabled={busy || reading} onClick={back}><Icon name="arrowLeft" size={17} /> Retour</button> : <Link className="wizard-exit" href={demo ? '/inscription' : '/'}>Quitter</Link>}
+                {stepIdx > 0 || editing ? <button type="button" className="btn ghost" disabled={busy || reading} onClick={back}><Icon name="arrowLeft" size={17} /> Retour</button> : <Link className="wizard-exit" href={demo ? '/inscription' : '/'}>Quitter</Link>}
                 <div>
-                  {optional && !review[step] && !editing && <button type="button" className="link-btn wizard-skip" disabled={busy || reading} onClick={advance}>Passer</button>}
-                  <button type="submit" className="btn" disabled={busy || reading}>{step === last ? demo ? 'Terminer la démo' : 'Enregistrer mon profil' : editing ? 'Revenir au récapitulatif' : 'Continuer'}<Icon name="arrow" /></button>
+                  {optional && !reviewValues[step] && !editing && <button type="button" className="link-btn wizard-skip" disabled={busy || reading} onClick={advance}>Passer</button>}
+                  <button type="submit" className="btn" disabled={busy || reading}>{stepIdx === lastIdx ? demo ? 'Générer mon aperçu démo' : 'Enregistrer mon profil' : editing ? 'Revenir au récapitulatif' : 'Continuer'}<Icon name="arrow" /></button>
                 </div>
               </div>
             </form>}
@@ -172,9 +250,8 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
             <Link href="/confidentialite">Confidentialité</Link>
             {demo && <span>Aucune réponse enregistrée en démo</span>}
           </footer>
-          {saved && !demo && <section className="welcome-data" aria-label="Gérer le profil enregistré"><a href="/api/bienvenue/profil">Télécharger mon profil</a>{!confirmDelete ? <button type="button" className="link-btn" onClick={() => { setError(''); setConfirmDelete(true); }}>Supprimer mon profil</button> : <div><p>Les réponses enregistrées et les fichiers seront supprimés. Votre compte reste actif.</p><div className="actions"><button className="btn danger small" type="button" disabled={busy} onClick={removeProfile}>Confirmer la suppression</button><button className="link-btn" type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setError(''); }}>Annuler</button></div>{error && <p className="field-error" role="alert">{error}</p>}</div>}</section>}
         </div>
-        <WelcomePreview draft={draft} step={step} suggestions={suggestions} />
+        <WelcomePreview draft={draft} step={step} suggestions={[]} generatedPost={demoPost} generating={demoGenerating} />
       </div>
     </div>
   );

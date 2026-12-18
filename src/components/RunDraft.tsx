@@ -13,11 +13,9 @@ const PUBLISHABLE = ['LinkedIn post', 'LinkedIn post + image', 'LinkedIn carouse
 const AI_LINE = 'Rédigé avec l’aide d’une IA, relu et validé par son auteur.';
 const NO_AI_LINE_FORMATS = ['LinkedIn carousel', 'One-pager PDF'];
 
-const CHECKS = [
-  { id: 'sources', label: 'J’ai ouvert au moins une source et lu le passage qui correspond.' },
-  { id: 'facts', label: 'Les chiffres, les noms et les dates du texte sont exacts.' },
-  { id: 'quotes', label: 'Aucune citation ni attribution à une personne n’est inventée.' },
-  { id: 'fit', label: 'Le texte décrit mon entreprise telle qu’elle est, sans promesse en trop.' },
+const REMINDERS = [
+  'Ouvrir au moins une source et vérifier les chiffres, noms et dates.',
+  'Vérifier qu’aucune citation ni promesse produit n’a été ajoutée.',
 ] as const;
 
 export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
@@ -25,14 +23,13 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
   const [text, setText] = useState<string>(d.draftText);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
-  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [verifiedAll, setVerifiedAll] = useState(false);
   const [verified, setVerified] = useState<Record<number, boolean>>({});
   const blocks = d.format === 'LinkedIn carousel' ? text.trim().split(/\r?\n\s*\r?\n/).filter(Boolean) : [];
   const claims: { claim: string; excerpt: string; url: string }[] = d.sources.map((s: any) => ({ claim: s.claim, excerpt: s.supportingExcerpt, url: s.url }));
   const verifiedCount = claims.filter((_, i) => verified[i]).length;
-  const boxCount = CHECKS.filter((c) => checks[c.id]).length;
-  const remaining = CHECKS.length - boxCount + (claims.length - verifiedCount);
-  const canApprove = remaining === 0;
+  const allClaimsSelected = claims.length > 0 && verifiedCount === claims.length;
+  const canApprove = verifiedAll;
   const canMention = !NO_AI_LINE_FORMATS.includes(d.format);
   const mentioned = useMemo(() => text.includes(AI_LINE), [text]);
 
@@ -40,9 +37,21 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
     setText((t) => on ? (t.includes(AI_LINE) ? t : t.replace(/\s+$/, '') + '\n\n' + AI_LINE) : t.replace('\n\n' + AI_LINE, '').replace(AI_LINE, '').replace(/\s+$/, ''));
   }
 
+  function toggleAllClaims() {
+    if (allClaimsSelected) { setVerified({}); return; }
+    const next: Record<number, boolean> = {};
+    claims.forEach((_, i) => { next[i] = true; });
+    setVerified(next);
+  }
+
   async function approve() {
     setBusy(true); setErrors([]);
-    try { await api(`/api/runs/${run.id}/approve`, { method: 'POST', body: { text, checks: { ...checks, claims: verifiedCount } } }); onDone(); }
+    try { await api(`/api/runs/${run.id}/approve`, { method: 'POST', body: { text, checks: { verifiedAll: true, claims: verifiedCount } } }); onDone(); }
+    catch (e) { const f = e as ApiFailure; setErrors(f.errors.length ? f.errors : [f.message]); } finally { setBusy(false); }
+  }
+  async function goBack() {
+    setBusy(true); setErrors([]);
+    try { await api(`/api/runs/${run.id}/back`, { method: 'POST', body: {} }); onDone(); }
     catch (e) { const f = e as ApiFailure; setErrors(f.errors.length ? f.errors : [f.message]); } finally { setBusy(false); }
   }
   async function discard() { if (confirm('Écarter ce brouillon ? Rien ne sera publié et il ne pourra pas être récupéré.')) { await api(`/api/runs/${run.id}/discard`, { method: 'POST', body: {} }); onDone(); } }
@@ -54,7 +63,7 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
         <h1>{d.title}</h1>
       </div></div>
       <div className="band tight"><div className="inner">
-        <Steps current={4} />
+        <Steps current={2} />
         <ErrorBox tone="warn" title="L’IA peut se tromper : relisez avant de valider" focusOnShow={false}>
           <p className="small" style={{ marginTop: 4 }}>Les erreurs les plus fréquentes sont un chiffre déformé, une date d’événement confondue avec la date de l’article, une citation reformulée, une promesse que votre produit ne fait pas.</p>
           {run.review_warnings.length > 0 && <><p className="small" style={{ marginTop: 8 }}>Corrections automatiques déjà faites :</p><ul className="small">{run.review_warnings.map((w: string) => <li key={w}>{w}</li>)}</ul></>}
@@ -79,21 +88,32 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
 
             <section className="card" aria-labelledby="checks-title">
               <h2 id="checks-title">Avant de valider</h2>
-              <p className="muted" style={{ marginTop: 4 }}>Cochez chaque point une fois vérifié. Vous restez responsable de ce qui est publié.</p>
-              <ul className="checklist" style={{ marginTop: 12 }}>
-                {CHECKS.map((c) => <li key={c.id}><label className={'check' + (checks[c.id] ? ' done' : '')}><input type="checkbox" checked={!!checks[c.id]} onChange={(e) => setChecks((x) => ({ ...x, [c.id]: e.target.checked }))} /><span>{c.label}</span></label></li>)}
+              <p className="muted" style={{ marginTop: 4 }}>Vous restez responsable de ce qui est publié. Points à garder en tête :</p>
+              <ul className="small muted" style={{ marginTop: 8, paddingLeft: 20 }}>
+                {REMINDERS.map((r) => <li key={r} style={{ marginTop: 4 }}>{r}</li>)}
               </ul>
-              <p className="progress-meter" role="status">{canApprove ? <strong>Tout est vérifié.</strong> : <>Encore <strong>{remaining}</strong> à cocher ({boxCount}/{CHECKS.length} points, {verifiedCount}/{claims.length} affirmations).</>}</p>
+              <label className={'check' + (verifiedAll ? ' done' : '')} style={{ marginTop: 14 }}>
+                <input type="checkbox" checked={verifiedAll} onChange={(e) => setVerifiedAll(e.target.checked)} />
+                <span><strong>J’ai tout vérifié</strong> et je valide ce contenu pour la remise.</span>
+              </label>
               <div className="actions">
                 <button className="btn" disabled={busy || !canApprove} onClick={approve}>{busy ? 'Contrôle…' : 'Valider le contenu'}</button>
+                <button className="btn ghost" disabled={busy} onClick={goBack}>← Changer d’angle</button>
                 <button className="btn ghost" disabled={busy} onClick={discard}>Écarter le brouillon</button>
               </div>
             </section>
           </div>
 
           <aside className="card" aria-labelledby="claims-title">
-            <h2 id="claims-title" style={{ fontSize: 24 }}>Affirmations et sources</h2>
-            <p className="small muted" style={{ marginTop: 4 }}>Pour chaque affirmation, ouvrez la source, retrouvez le passage, puis cochez.</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h2 id="claims-title" style={{ fontSize: 22, margin: 0 }}>Affirmations et sources</h2>
+              {claims.length > 1 && (
+                <button type="button" className="btn ghost small" onClick={toggleAllClaims}>
+                  {allClaimsSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
+                </button>
+              )}
+            </div>
+            <p className="small muted" style={{ marginTop: 6 }}>Cochez les sources que vous souhaitez suivre ({verifiedCount}/{claims.length}). Vous pouvez aussi n’en cocher qu’une partie.</p>
             <div style={{ marginTop: 10 }}>
               {claims.map((c, i) => (
                 <div className="claim" key={i}>
@@ -129,7 +149,7 @@ export function RunDelivered({ run, onDone }: { run: any; onDone: () => void }) 
         <h1>{d.title}</h1>
       </div></div>
       <div className="band tight"><div className="inner">
-        <Steps current={5} />
+        <Steps current={3} />
         {run.status === 'published' && <ErrorBox tone="ok" title="Publié sur LinkedIn" focusOnShow={false} />}
         {msg && <ErrorBox title="Cette action n’a pas abouti" items={[msg]} />}
         <section className="card">
@@ -150,12 +170,12 @@ export function RunDelivered({ run, onDone }: { run: any; onDone: () => void }) 
         )}
         {PUBLISHABLE.includes(fmt) && run.status === 'approved' && (
           <section className="card"><h2>Publier sur LinkedIn</h2>
-            <p className="muted" style={{ marginTop: 6 }}>La publication ne part que sur votre clic. Votre compte n’est pas connecté ? <Link href="/carnet">Connectez-le dans votre carnet</Link>, ou copiez le texte ci-dessus.</p>
+            <p className="muted" style={{ marginTop: 6 }}>La publication ne part que sur votre clic. Votre compte n’est pas connecté ? <Link href="/carnet">Connectez-le dans votre profil</Link>, ou copiez le texte ci-dessus.</p>
             <div className="actions"><button className="btn" disabled={busy} onClick={publish}>{busy ? 'Publication…' : 'Publier sur LinkedIn'}</button></div></section>
         )}
         <section className="card"><h2>Sources</h2><div style={{ marginTop: 8 }}>{[...new Set<string>(d.sources.map((s: any) => s.url))].map((u) => <p className="src small" key={u}><a href={u} target="_blank" rel="noopener noreferrer">{u}<Icon name="external" size={13} /></a></p>)}</div></section>
         <MicroSurvey id="delivered-time-saved" runId={run.id} stage={run.status} question="Ce contenu vous fait-il gagner du temps ?" options={[{ id: 'oui', label: 'Oui' }, { id: 'un-peu', label: 'Un peu' }, { id: 'non', label: 'Non' }]} followUp="Qu’est-ce qui vous a manqué ou gêné ?" followUpWhen={['un-peu', 'non']} />
-        <div className="actions"><Link className="btn ghost" href="/carnet">Retour à mon carnet</Link></div>
+        <div className="actions"><Link className="btn ghost" href="/carnet">Retour à mon profil</Link></div>
       </div></div>
     </>
   );

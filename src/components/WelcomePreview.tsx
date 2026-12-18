@@ -9,10 +9,10 @@ const phases = [
   { label: 'Bilan', start: 11 },
 ];
 
-export function WelcomeStepper({ step }: { step: number }) {
+export function WelcomeStepper({ step, total = questions.length, index = step }: { step: number; total?: number; index?: number }) {
   const phase = phases.filter(({ start }) => start <= step).length - 1;
   return (
-    <ol className="wizard-steps" aria-label={`Progression : étape ${step + 1} sur ${questions.length}`}>
+    <ol className="wizard-steps" aria-label={`Progression : étape ${index + 1} sur ${total}`}>
       {phases.map(({ label }, i) => (
         <li key={label} aria-current={i === phase ? 'step' : undefined} data-completed={i < phase}>
           <span className="wizard-step-dot" aria-hidden="true">{i < phase ? <Icon name="check" size={12} /> : i + 1}</span>
@@ -24,7 +24,11 @@ export function WelcomeStepper({ step }: { step: number }) {
 }
 
 export function WelcomeBrand() {
-  return <Link href="/" className="wizard-brand"><span><Icon name="pen" size={18} /></span>Founder Post Agent</Link>;
+  return (
+    <Link href="/" className="wizard-brand" aria-label="Newsjacking — Accueil">
+      <img src="/brand/horizontal-nuit.png" alt="Newsjacking" className="brand-logo" width={140} height={28} />
+    </Link>
+  );
 }
 
 export function WelcomeChoices<T extends string>({ options, selected, pick, icons = [], list = false }: {
@@ -54,27 +58,33 @@ const previewLabels = [
   'Un exemple qui respecte vos limites', 'Vos consignes de rédaction', 'Un aperçu de votre voix',
 ];
 
-export function WelcomePreview({ draft, step, suggestions }: { draft: Draft; step: number; suggestions: Suggestion[] }) {
+export function WelcomePreview({ draft, step, suggestions, generatedPost = '', generating = false }: { draft: Draft; step: number; suggestions: Suggestion[]; generatedPost?: string; generating?: boolean }) {
   const company = draft.company.trim() || 'Studio Sillage';
   const activeSuggestions = step === 5 ? suggestions.filter((item) => draft.competitors.includes(item.label)) : [];
   return (
     <aside className="wizard-preview" aria-labelledby="wizard-preview-title">
       <div className="wizard-preview-inner">
-        <div className="wizard-preview-kicker"><span aria-hidden="true" /> Aperçu en direct</div>
+        <div className="wizard-preview-kicker"><span aria-hidden="true" /> {generatedPost ? 'Exemple généré par l’agent' : 'Aperçu en direct'}</div>
         <article className="wizard-preview-card">
           <header className="wizard-preview-header">
             <span className="wizard-preview-icon"><Icon name="eye" size={20} /></span>
-            <div><h2 id="wizard-preview-title">Aperçu de la publication</h2><p>Vos réponses prennent forme ici.</p></div>
+            <div><h2 id="wizard-preview-title">{generatedPost ? 'Votre premier aperçu LinkedIn' : 'Aperçu de la publication'}</h2><p>{generatedPost ? 'Généré à partir de vos réponses de démo.' : 'Vos réponses prennent forme ici.'}</p></div>
           </header>
           <div className="wizard-post" aria-live="polite" aria-atomic="true">
-            <p className="wizard-preview-topic">{previewLabels[step]}</p>
+            <p className="wizard-preview-topic">{generatedPost ? 'Post personnalisé · Démo' : previewLabels[step]}</p>
             <header className="wizard-post-author">
               <span className="wizard-avatar" aria-hidden="true">{Array.from(company).slice(0, 2).join('').toLocaleUpperCase('fr')}</span>
-              <div><strong>{company}</strong><span>Exemple de publication</span></div>
+              <div><strong>{company}</strong><span>{generatedPost ? 'Exemple généré en direct' : 'Exemple de publication'}</span></div>
             </header>
-            <p className="wizard-post-copy">{previewText(draft, step)}</p>
+            {generating ? (
+              <p className="wizard-post-copy muted">Génération d’un exemple concret pour {company}…</p>
+            ) : generatedPost ? (
+              <p className="wizard-post-copy" style={{ whiteSpace: 'pre-line' }}>{generatedPost}</p>
+            ) : (
+              <p className="wizard-post-copy">{previewText(draft, step)}</p>
+            )}
             {activeSuggestions.map((item) => <p className="wizard-post-note" key={item.label}>{item.detail}</p>)}
-            {step === 10 && draft.instructions.trim() && <p className="wizard-post-note">Consigne à appliquer : {draft.instructions.trim()}</p>}
+            {step === 10 && draft.instructions.trim() && !generatedPost && <p className="wizard-post-note">Consigne à appliquer : {draft.instructions.trim()}</p>}
           </div>
           <footer className="wizard-preview-footer"><Icon name="shield" size={17} /> Exemple privé · rien n’est publié</footer>
         </article>

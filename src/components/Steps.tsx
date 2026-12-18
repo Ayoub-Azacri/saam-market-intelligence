@@ -1,9 +1,9 @@
-const steps = ['Entreprise', 'Profil', 'Angle', 'Relecture', 'Remise'];
+const steps = ['Angle', 'Relecture', 'Remise'];
 
-/** Les 5 étapes du parcours : c'est une vraie séquence, d'où la numérotation. */
+/** Les 3 étapes d'une génération : l'entreprise et le profil sont gérés dans « Mon profil ». */
 export function Steps({ current }: { current: number }) {
   return (
-    <ol className="steps" aria-label="Étapes du parcours">
+    <ol className="steps" aria-label="Étapes de génération">
       {steps.map((label, index) => {
         const n = index + 1;
         return (
