@@ -5,6 +5,7 @@ import { FORMAT_LABELS, FORMATS } from '@/lib/settings';
 import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 import { Steps } from './Steps';
+import { VoiceInputButton } from './VoiceInputButton';
 
 export const LANG_LABEL: Record<string, string> = { French: 'Français', English: 'Anglais', German: 'Allemand', Spanish: 'Espagnol', Other: 'Autre' };
 
@@ -22,8 +23,6 @@ export function RunAngles({ run, onDone }: { run: any; onDone: () => void }) {
   const [angle, setAngle] = useState<string>('');
   const rec = sl.formatRecommendation?.format;
   const [format, setFormat] = useState<string>(rec && (FORMATS as readonly string[]).includes(rec) ? rec : 'LinkedIn post');
-  const [language, setLanguage] = useState('French');
-  const [custom, setCustom] = useState('');
   const [note, setNote] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +33,7 @@ export function RunAngles({ run, onDone }: { run: any; onDone: () => void }) {
   async function go(abort = false) {
     if (!abort && !angle) { setErrors(['Choisissez un angle avant de rédiger. Ouvrez la source de chaque angle pour comparer.']); return; }
     setBusy(true); setErrors([]);
-    try { await api(`/api/runs/${run.id}/draft`, { method: 'POST', body: { angle: abort ? 'Abort' : angle, format, language, customLanguage: custom, note, confirmed } }); onDone(); }
+    try { await api(`/api/runs/${run.id}/draft`, { method: 'POST', body: { angle: abort ? 'Abort' : angle, format, note, confirmed } }); onDone(); }
     catch (e) { const f = e as ApiFailure; setErrors(f.errors.length ? f.errors : [f.message]); } finally { setBusy(false); }
   }
 
@@ -45,7 +44,7 @@ export function RunAngles({ run, onDone }: { run: any; onDone: () => void }) {
         <p className="lead">Chaque angle s’appuie sur un article précis. Ouvrez la source avant de choisir : c’est elle qui fait foi, pas le résumé.</p>
       </div></div>
       <div className="band tight"><div className="inner">
-        <Steps current={3} />
+        <Steps current={1} />
         {errors.length > 0 && <ErrorBox title={errors.length > 1 ? 'Quelques points à corriger' : 'Un point à corriger'} items={errors} />}
 
         <section className="card" aria-labelledby="stories-title">
@@ -67,14 +66,22 @@ export function RunAngles({ run, onDone }: { run: any; onDone: () => void }) {
             <legend style={{ fontSize: 28, fontWeight: 600, margin: '0 0 12px', fontFamily: 'var(--font-display)' }}>Angles proposés</legend>
             <div className="choice-grid">
               {sl.angles.map((a: any, i: number) => (
-                <div className="choice" key={a.label}>
+                <div className="choice angle-card" key={a.label}>
                   <input className="sr-only" id={`angle-${i}`} type="radio" name="angle" value={a.label} checked={angle === a.label} onChange={() => setAngle(a.label)} />
                   <label htmlFor={`angle-${i}`}>
-                    <span className="choice-title">Angle {a.label}. {a.hook}</span>
+                    <span className="angle-badge">Angle {a.label}</span>
+                    <span className="choice-title">{a.hook}</span>
                     <span className="choice-sub">{a.stance}</span>
                     <span className="tick" aria-hidden="true">{angle === a.label && <Icon name="check" size={14} />}</span>
                   </label>
-                  <p className="small muted angle-sources">{a.articleRefs.map((r: any) => <span key={r.articleId}>Source : <a href={r.url} target="_blank" rel="noopener noreferrer">{r.domain}<Icon name="external" size={13} /></a>. {r.explanation}</span>)}</p>
+                  <div className="small muted angle-sources">
+                    {a.articleRefs.map((r: any) => (
+                      <p key={r.articleId} className="angle-source-item">
+                        <a href={r.url} target="_blank" rel="noopener noreferrer" className="angle-source-link">{r.domain}<Icon name="external" size={13} /></a>
+                        <span>{r.explanation}</span>
+                      </p>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
@@ -95,12 +102,11 @@ export function RunAngles({ run, onDone }: { run: any; onDone: () => void }) {
             </div>
           </fieldset>
           {sl.formatRecommendation && <p className="small muted" id="format-advice" style={{ marginTop: 12 }}>Format conseillé : {FORMAT_LABELS[sl.formatRecommendation.format]}. {sl.formatRecommendation.reason}</p>}
-          <div className="row">
-            <div><label htmlFor="lng">Langue de rédaction</label><select id="lng" value={language} onChange={(e) => setLanguage(e.target.value)}>{Object.entries(LANG_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            {language === 'Other' && <div><label htmlFor="cl">Autre langue</label><input id="cl" value={custom} onChange={(e) => setCustom(e.target.value)} /></div>}
-          </div>
           <label htmlFor="note">Votre point de vue <span className="hint">1 à 2 phrases, facultatif</span></label>
-          <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} style={{ minHeight: 88 }} aria-describedby="note-help" />
+          <div className="textarea-wrap">
+            <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} style={{ minHeight: 88 }} aria-describedby="note-help" />
+            <VoiceInputButton onTranscript={(t) => setNote((prev) => [prev.trim(), t].filter(Boolean).join(' ').slice(0, 600))} />
+          </div>
           <p className="help" id="note-help">Sans point de vue, le texte est écrit du côté de l’entreprise et n’invente aucune opinion personnelle.</p>
           <div className="actions">
             <button className="btn" disabled={busy} onClick={() => go()}>{busy ? 'Envoi…' : 'Rédiger le brouillon'}</button>
