@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ApiFailure, sendFeedback } from '@/lib/client';
 import { ErrorBox } from './ErrorBox';
-
-const KINDS = [
-  { id: 'problem', label: 'Quelque chose ne va pas' },
-  { id: 'idea', label: 'J’ai une idée' },
-  { id: 'praise', label: 'Ça m’a aidé' },
-] as const;
+import { useLocale } from './LocaleProvider';
 
 /** Retour libre, accessible depuis tous les écrans. Aucun e-mail demandé, aucun identifiant envoyé. */
 export function FeedbackWidget() {
+  const { t } = useLocale();
+  const kinds = [
+    { id: 'problem', label: t.feedbackProblem },
+    { id: 'idea', label: t.feedbackIdea },
+    { id: 'praise', label: t.feedbackPraise },
+  ] as const;
   const path = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<string>('problem');
@@ -29,32 +30,32 @@ export function FeedbackWidget() {
 
   return (
     <>
-      <button type="button" className="btn feedback-open" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">Donner un avis</button>
+      <button type="button" className="btn feedback-open" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">{t.feedbackBtn}</button>
       <dialog ref={dialog} className="panel" aria-labelledby="fb-title">
         <div className="panel-body">
           {state === 'sent' ? (
             <>
-              <h2 id="fb-title">Merci</h2>
-              <p style={{ marginTop: 10 }}>Votre retour est enregistré. Nous le lisons chaque semaine pour décider de ce qu’il faut améliorer.</p>
-              <div className="actions"><button type="button" className="btn" onClick={() => dialog.current?.close()}>Fermer</button></div>
+              <h2 id="fb-title">{t.feedbackThanks}</h2>
+              <p style={{ marginTop: 10 }}>{t.feedbackSentDesc}</p>
+              <div className="actions"><button type="button" className="btn" onClick={() => dialog.current?.close()}>{t.feedbackClose}</button></div>
             </>
           ) : (
             <form onSubmit={submit} noValidate>
-              <h2 id="fb-title">Votre avis</h2>
-              <p className="small muted" style={{ marginTop: 8 }}>Dites-nous ce qui s’est passé ou ce qui manque. Nous ne demandons ni e-mail ni identité, et nous n’envoyons ni votre code de carnet ni vos contenus. Les avis sont supprimés après 12 mois.</p>
+              <h2 id="fb-title">{t.feedbackTitle}</h2>
+              <p className="small muted" style={{ marginTop: 8 }}>{t.feedbackDesc}</p>
               {error && <ErrorBox title="Votre avis n’est pas parti" items={[error]} />}
               <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend>De quoi s’agit-il ?</legend>
-                {KINDS.map((k) => (
+                <legend>{t.feedbackLegend}</legend>
+                {kinds.map((k) => (
                   <label className="check" key={k.id}><input type="radio" name="kind" value={k.id} checked={kind === k.id} onChange={() => setKind(k.id)} /><span>{k.label}</span></label>
                 ))}
               </fieldset>
-              <label htmlFor="fb-message">Votre message</label>
+              <label htmlFor="fb-message">{t.feedbackMsgLabel}</label>
               <textarea id="fb-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} aria-describedby="fb-help" placeholder="Ex. À l’étape 3, je ne comprenais pas à quoi servent les sources." />
-              <p className="help" id="fb-help">Ne saisissez pas de données personnelles. {message.length}/1000</p>
+              <p className="help" id="fb-help">{message.length}/1000</p>
               <div className="actions">
-                <button type="submit" className="btn" disabled={state === 'sending'}>{state === 'sending' ? 'Envoi…' : 'Envoyer mon avis'}</button>
-                <button type="button" className="btn ghost" onClick={() => dialog.current?.close()}>Annuler</button>
+                <button type="submit" className="btn" disabled={state === 'sending'}>{state === 'sending' ? t.feedbackSending : t.feedbackSend}</button>
+                <button type="button" className="btn ghost" onClick={() => dialog.current?.close()}>{t.feedbackCancel}</button>
               </div>
             </form>
           )}
