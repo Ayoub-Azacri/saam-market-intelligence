@@ -110,3 +110,59 @@ test('parseDraft uses English Recently replacement and flags language mix in rev
     'Expected language mismatch warning',
   );
 });
+
+test('buildDraftPrompt requests 3 to 5 targeted hashtags for LinkedIn posts only', () => {
+  const mk = (format: string) =>
+    buildDraftPrompt({
+      ctx: { history: [], profile: { startup_name: 'SAAM', industry: 'Fintech', keywords: ['facturation'], language: 'Français' } },
+      selection: {
+        format,
+        language: 'Français',
+        angleLabel: 'A',
+        angle: { hook: 'Accroche', stance: 'Position' },
+        note: '',
+      },
+      authorizedArticles: [
+        { url: 'https://example.com/news', title: 'Actu', domain: 'example.com', publishedDate: '2026-12-10', text: 'Passage vérifié sur la réforme.' },
+      ],
+    }).prompt;
+
+  assert.match(mk('LinkedIn post'), /HASHTAGS:.*3 to 5/i);
+  assert.match(mk('LinkedIn post + image'), /HASHTAGS:.*3 to 5/i);
+  assert.doesNotMatch(mk('Newsletter'), /HASHTAGS:/i);
+});
+
+test('parseDraft preserves hashtags section and adds fallback hashtags when LLM omits them', () => {
+  const base = {
+    ctx: { profile: { industry: 'Fintech', keywords: ['facturation électronique', 'PME'], topics: 'réforme fiscale' } },
+    spec: { req: ['hook', 'body'], opt: ['cta', 'hashtags'] },
+    selection: { format: 'LinkedIn post', language: 'Français', angle: { hook: 'H' }, doubtfulIds: [] },
+    evidence: [{ id: 'S1-P1', excerpt: 'Réforme 2026 confirmée.', url: 'https://example.com/a' }],
+    authorizedArticles: [{ url: 'https://example.com/a', publishedDate: '2026-12-10', text: 'Réforme 2026 confirmée.' }],
+    authorizedUrls: ['https://example.com/a'],
+  };
+
+  const withSection = parseDraft(base, JSON.stringify({
+    title: 'Réforme',
+    sections: [
+      { key: 'hook', heading: '', body: 'La réforme arrive.' },
+      { key: 'body', heading: '', body: 'Les PME doivent préparer leurs outils.' },
+      { key: 'hashtags', heading: '', body: '#Fintech #FacturationElectronique #PME' },
+    ],
+    assetInstructions: '',
+    sources: [{ claim: 'Réforme', evidenceId: 'S1-P1' }],
+  }));
+  assert.match(withSection.json.draft.draftText, /#Fintech #FacturationElectronique #PME/);
+
+  const withoutTags = parseDraft(base, JSON.stringify({
+    title: 'Réforme',
+    sections: [
+      { key: 'hook', heading: '', body: 'La réforme arrive.' },
+      { key: 'body', heading: '', body: 'Les PME doivent préparer leurs outils.' },
+    ],
+    assetInstructions: '',
+    sources: [{ claim: 'Réforme', evidenceId: 'S1-P1' }],
+  }));
+  const tags = withoutTags.json.draft.draftText.match(/#[\p{L}\p{N}_]{2,}/gu) || [];
+  assert.ok(tags.length >= 3 && tags.length <= 5, `Expected 3-5 fallback hashtags, got: ${tags.join(' ')}`);
+});

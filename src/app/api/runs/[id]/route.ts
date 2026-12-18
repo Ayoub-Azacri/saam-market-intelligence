@@ -23,3 +23,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   await markRunOpened(r.run.id).catch(() => {});
   return json(publicView(r.run));
 }
+
+export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const id = (await ctx.params).id;
+  const r = await loadRun(req, id);
+  if (r.error) return r.error;
+  await db().from('runs').delete().eq('id', r.run.id);
+  return json({ ok: true });
+}

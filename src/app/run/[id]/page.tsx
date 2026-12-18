@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure } from '@/lib/client';
 import { ErrorBox } from '@/components/ErrorBox';
-import { MicroSurvey } from '@/components/Feedback';
+import { NoNewsFeedback } from '@/components/NoNewsFeedback';
 import { RunAngles } from '@/components/RunAngles';
 import { RunDelivered, RunReview } from '@/components/RunDraft';
 import { Steps } from '@/components/Steps';
@@ -44,7 +44,13 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
     case 'drafting':
       return <Progress current={2} title="Rédaction en cours" steps={['Rédaction à partir des sources autorisées', 'Contrôles automatiques : citations, dates, liens', 'Préparation des fichiers']} note="Cela prend en général 20 à 40 secondes." />;
     case 'no_news':
-      return <Outcome title="Rien à publier cette fois" tone="warn" heading="Aucune actualité ne convient" run={run}><p className="muted">Mieux vaut ne rien publier qu’un contenu forcé. Essayez avec d’autres sujets à suivre, ou relancez dans quelques jours.</p><MicroSurvey id="no-news-expected" runId={run.id} stage="no_news" question="Vous vous attendiez à trouver quelque chose ?" options={[{ id: 'oui-attendu', label: 'Oui' }, { id: 'non-attendu', label: 'Non' }]} followUp="Qu’auriez-vous voulu voir apparaître ?" followUpWhen={['oui-attendu']} /></Outcome>;
+      return (
+        <div className="band"><div className="inner narrow stack">
+          <h1 style={{ fontSize: 44 }}>Rien à publier cette fois</h1>
+          <NoNewsFeedback runMessage={run.message} />
+          <div className="actions"><Link className="btn" href="/carnet">Retour à mon profil</Link></div>
+        </div></div>
+      );
     case 'failed':
       return <Outcome title="La veille n’a pas abouti" tone="bad" heading="Rien n’a été perdu" run={run}><p className="muted">Votre profil est enregistré. Relancez la veille depuis votre profil.</p></Outcome>;
     case 'discarded':

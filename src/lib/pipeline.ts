@@ -14,7 +14,7 @@ import { linksFrom, normalizeLink, splitLinks, clean } from './text';
 import { decrypt } from './crypto';
 import { track } from './access';
 import * as li from './linkedin';
-import { onAnglesReady, onPublishOutcome } from './notifications';
+import { onAnglesReady, onNoNews, onPublishOutcome } from './notifications';
 
 export const BAD_MODEL = 'Le modèle n’a pas produit de résultat exploitable. Relancez dans un instant.';
 
@@ -54,9 +54,14 @@ export async function saveState(id: string, status: string, state: any) {
 }
 
 /** Étapes 2 et 3 : recherche, tri des sources, sélection des angles. Durée typique : 20 à 45 s. */
-export async function runSearch(run: any) {
+export async function runSearch(run: any): Promise<{ status: 'awaiting_angle' | 'no_news' | 'failed'; message?: string }> {
   const ctx = run.state.ctx;
-  const fail = (message: string, stage = 'failed') => { void track(stage === 'no_news' ? 'no_news' : 'run_failed'); return saveState(run.id, stage, { ...run.state, stage, message }); };
+  const fail = async (message: string, stage: 'failed' | 'no_news' = 'failed') => {
+    void track(stage === 'no_news' ? 'no_news' : 'run_failed');
+    await saveState(run.id, stage, { ...run.state, stage, message });
+    if (stage === 'no_news') await onNoNews(run).catch(() => {});
+    return { status: stage, message };
+  };
   try {
     ctx.history = await history(run.profile_key);
     const seen: string[] = ctx.trigger === 'manual' && !ctx.persist ? [] : (must(await db().from('seen_urls').select('url').eq('profile_key', run.profile_key), 'urls vues') as any[]).map((r) => r.url);
@@ -95,8 +100,9 @@ export async function runSearch(run: any) {
     await saveState(run.id, 'awaiting_angle', { stage: 'awaiting_angle', ctx, shortlist: parsed.shortlist, articles: parsed.articles });
     await onAnglesReady(run).catch(() => {});
     void track('angles_ready');
+    return { status: 'awaiting_angle' };
   } catch (e: any) {
-    await fail(e?.message?.startsWith('Variable') ? 'Le service n’est pas configuré.' : BAD_MODEL);
+    return fail(e?.message?.startsWith('Variable') ? 'Le service n’est pas configuré.' : BAD_MODEL);
   }
 }
 
@@ -104,7 +110,7 @@ export async function runSearch(run: any) {
 export async function runDraft(run: any, input: SelectionInput) {
   const st = run.state;
   const sel: any = readSelection({ ctx: st.ctx, shortlist: st.shortlist, articles: st.articles }, input);
-  if (sel.aborted) { await saveState(run.id, 'aborted', { ...st, stage: 'aborted' }); return { aborted: true };}
+  if (sel.aborted) { await db().from('runs').delete().eq('id', run.id); return { aborted: true }; }
   if (!sel.valid) return { problems: sel.problems as string[] };
   const base: any = buildDraftPrompt({ ctx: sel.ctx, selection: sel.selection, authorizedArticles: sel.authorizedArticles });
   let parsed: any = null;
@@ -171,10 +177,11 @@ export async function runApprove(run: any, finalText: string) {
   return { ok: false, blocked };
 }
 
-export async function discardRun(run: any) { void track('discarded'); await saveState(run.id, 'discarded', { ...run.state, stage: 'discarded' }); }
+export async function discardRun(run: any) { void track('discarded'); await db().from('runs').delete().eq('id', run.id); }
 
 /** Publication LinkedIn : seulement un lancement approuvé, une seule fois par version, jamais en automatique. */
 export async function publishRun(run: any, carnet: any) {
+  if (carnet?.profile?.is_demo) throw new Error('Compte démo : la publication LinkedIn reste simulée, rien n’est publié.');
   const st = run.state;
   if (run.status !== 'approved' || !st.approval?.ok) throw new Error('Validez le contenu avant de publier.');
   const fmt = st.draft.format;
@@ -222,6 +229,7 @@ export function publicView(run: any) {
   const s = run.state || {};
   return {
     id: run.id, status: run.status, stage: s.stage, message: s.message || '', trigger: run.trigger, created_at: run.created_at,
+    startup_name: s.ctx?.profile?.startup_name || '',
     shortlist: s.shortlist, articles: (s.articles || []).map((a: any) => ({ articleId: a.articleId, title: a.title, url: a.url, domain: a.domain, publishedDate: a.publishedDate, dateStatus: a.dateStatus })),
     selection: s.selection ? { angleLabel: s.selection.angleLabel, format: s.selection.format, language: s.selection.language, doubtfulIds: s.selection.doubtfulIds } : null,
     draft: s.draft ? { title: s.draft.title, format: s.draft.format, language: s.draft.language, draftText: s.draft.draftText, assetInstructions: s.draft.assetInstructions, sources: s.draft.sources } : null,

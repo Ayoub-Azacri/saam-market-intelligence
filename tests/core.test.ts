@@ -135,3 +135,18 @@ test('readSelection reprend la langue du profil si aucune langue n’est envoyé
   assert.equal(res.valid, true);
   assert.equal(res.selection?.language, 'English');
 });
+test('les 5 langues (FR, EN, DE, IT, ES) sont validées dans le profil et la sélection', () => {
+  for (const [fr, en] of [['Français', 'French'], ['Anglais', 'English'], ['Allemand', 'German'], ['Italien', 'Italian'], ['Espagnol', 'Spanish']] as const) {
+    const v = validateProfileInput({ ...good, language: fr });
+    assert.equal(v.valid, true, fr);
+    assert.equal(v.input.language, en);
+    const cp = {
+      ctx: { profile: { language: en, language_choice: en } },
+      shortlist: { angles: [{ label: 'A', hook: 'h', stance: 's', articleRefs: [{ articleId: 'art-1', dateStatus: 'ok' }] }] },
+      articles: [{ articleId: 'art-1', url: 'https://presse.fr/a' }],
+    };
+    const res = readSelection(cp, { angle: 'A', format: 'LinkedIn post' });
+    assert.equal(res.valid, true, en);
+    assert.equal(res.selection?.language, en);
+  }
+});
