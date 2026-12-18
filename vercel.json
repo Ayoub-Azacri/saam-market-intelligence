@@ -1,6 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/scheduled", "schedule": "0 7-19 * * *" },
+    { "path": "/api/cron/scheduled", "schedule": "0 8 * * *" },
     { "path": "/api/cron/purge", "schedule": "30 3 * * *" }
   ]
 }

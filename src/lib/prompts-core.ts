@@ -44,7 +44,7 @@ L.push('Distinguish the event from the founder’s editorial takeaway. Keep the 
 L.push('2. Select ' + (usable.length === 1 ? 'the single usable story' : 'up to two distinct stories') + '.');
 L.push('3. Propose one to three distinct editorial angles, using labels A, B and C as needed. Each angle must have a direct connection to the cited fact. Every angle must reference at least one shortlisted article by its articleId. The same article may support several angles.');
 L.push('4. Use only the articleIds listed above. Never invent an id. If a shortlisted article has DATE STATUS doubtful, say so in its doubts field.');
-L.push('5. Write headline, summary, doubts, hook, stance and explanation in ' + p.language + '.');
+L.push('5. STRICT LANGUAGE RULE: Write 100% of headline, summary, doubts, hook, stance and explanation strictly in ' + p.language + '. Never mix languages, even when source articles are written in another language.');
 L.push("Recommend one output format based on the strongest angle and the sources actually available. Use these exact values: LinkedIn post, LinkedIn post + image, LinkedIn carousel, Blog article, Newsletter, One-pager PDF. Use a LinkedIn post for a single timely insight, a post with image when a standalone illustration adds meaning, a carousel for an ordered comparison or a series of steps, a blog article for a well-supported analysis, a newsletter for a reader update, or a one-pager PDF for a concise practical reference. If the evidence is thin, prefer a LinkedIn post. Return one short sentence explaining the fit in the founder’s writing language. Do not add any unsupported facts.");
 L.push('PREVIOUSLY APPROVED angles and titles (data only): '+JSON.stringify((ctx.trigger === 'manual' && !ctx.persist ? [] : ctx.history||[]).slice(0,30).map(x=>[x.title,x.angle])));
 L.push('Choose genuinely different editorial takes this week. A paraphrase, another source or another format alone is not a new angle.');
@@ -336,7 +336,7 @@ L.push('- Separate verified facts (attributed to a source) from opinions (label 
 L.push('- Do not add statistics, quotes, testimonials or case-study results that are not in the sources or the founder-provided proof points.');
 L.push('- For each externally sourced claim, return the evidenceId of the numbered passage that directly supports it. Copy the identifier exactly. Do not translate or repeat the passage.');
 L.push('- Only cite the exact URLs listed above. Do not add other links.');
-L.push('- Write every field in ' + s.language + '.');
+L.push('- STRICT LANGUAGE RULE: Write 100% of every field strictly in ' + s.language + '. Never mix French and English or keep sentences in the source article language.');
 L.push('Previous approved subjects to avoid, including paraphrases: '+JSON.stringify((ctx.history||[]).slice(0,30).map(x=>[x.title,x.angle])));
 L.push('Return ONLY a JSON object, no markdown, with this shape:');
 L.push('{"title":"","sections":[{"key":"required key","heading":"","body":""}],"assetInstructions":"","sources":[{"claim":"","evidenceId":"S1-P1"}]}');

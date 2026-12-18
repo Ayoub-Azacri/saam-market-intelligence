@@ -7,12 +7,9 @@ import { safeEqual } from './crypto';
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'cache-control': 'no-store' } });
 export const fail = (message: string, status = 400) => json({ error: message }, status);
 
-/** Code d'invitation : exigé en production pour toute action qui coûte (recherche, modèle). */
-export function checkInvite(req: NextRequest): NextResponse | null {
-  const expected = process.env.INVITE_CODE || '';
-  if (!expected) return process.env.NODE_ENV === 'production' ? fail('L’outil n’est pas encore ouvert. Réessayez plus tard ou contactez la personne qui vous a invité.', 503) : null;
-  const given = req.headers.get('x-invite') || '';
-  return safeEqual(given, expected) ? null : fail('Ce code d’invitation n’est pas reconnu. Vérifiez-le auprès de la personne qui vous l’a donné.', 401);
+/** Code d'invitation retiré : l'accès est protégé par compte utilisateur et plafonds d'usage (limitUsage / limitIp). */
+export function checkInvite(_req: NextRequest): NextResponse | null {
+  return null;
 }
 
 export function carnetKey(req: NextRequest): { key: string; code: string } | null {

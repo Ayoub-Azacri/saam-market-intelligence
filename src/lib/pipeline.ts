@@ -14,6 +14,7 @@ import { linksFrom, normalizeLink, splitLinks, clean } from './text';
 import { decrypt } from './crypto';
 import { track } from './access';
 import * as li from './linkedin';
+import { onAnglesReady, onPublishOutcome } from './notifications';
 
 export const BAD_MODEL = 'Le modèle n’a pas produit de résultat exploitable. Relancez dans un instant.';
 
@@ -92,6 +93,7 @@ export async function runSearch(run: any) {
     const rows = parsed.articles.map((a: any) => ({ profile_key: run.profile_key, url: a.url }));
     if (rows.length) await db().from('seen_urls').upsert(rows, { onConflict: 'profile_key,url', ignoreDuplicates: true });
     await saveState(run.id, 'awaiting_angle', { stage: 'awaiting_angle', ctx, shortlist: parsed.shortlist, articles: parsed.articles });
+    await onAnglesReady(run).catch(() => {});
     void track('angles_ready');
   } catch (e: any) {
     await fail(e?.message?.startsWith('Variable') ? 'Le service n’est pas configuré.' : BAD_MODEL);
@@ -189,17 +191,28 @@ export async function publishRun(run: any, carnet: any) {
     if (fmt === 'LinkedIn post') postId = await li.publishText(token, l.sub, text);
     else {
       const kind = fmt === 'LinkedIn carousel' ? 'carousel_pdf' : 'image';
-      const a = must(await db().from('assets').select('data_b64, mime').eq('run_id', run.id).eq('kind', kind).maybeSingle(), 'fichier') as any;
+      let a = must(await db().from('assets').select('data_b64, mime').eq('run_id', run.id).eq('kind', kind).maybeSingle(), 'fichier') as any;
+      if (!a && fmt === 'LinkedIn carousel') {
+        const domain = st.selection?.angle?.articleRefs?.[0]?.sourceDomain || '';
+        const pdf = await carouselPdf(buildSlides(st.final_text, domain), domain);
+        if (pdf.ok) {
+          const data_b64 = Buffer.from(pdf.bytes).toString('base64');
+          await db().from('assets').insert({ run_id: run.id, kind: 'carousel_pdf', mime: 'application/pdf', filename: 'carrousel-linkedin.pdf', data_b64 });
+          a = { data_b64, mime: 'application/pdf' };
+        }
+      }
       if (!a) throw new Error('Le fichier à publier est introuvable.');
       const bytes = Uint8Array.from(Buffer.from(a.data_b64, 'base64'));
       postId = fmt === 'LinkedIn carousel' ? await li.publishDocument(token, l.sub, text, bytes, st.draft.title) : await li.publishImage(token, l.sub, text, bytes, a.mime, st.draft.assetInstructions || st.draft.title);
     }
     await db().from('publications').update({ post_id: postId }).eq('run_id', run.id).eq('version', st.approval.version);
     await saveState(run.id, 'published', { ...st, stage: 'published', post_id: postId });
+    await onPublishOutcome(run, carnet, { ok: true, postId }).catch(() => {});
     void track('published');
     return { postId };
   } catch (e) {
     await db().from('publications').delete().eq('run_id', run.id).eq('version', st.approval.version); // permet de réessayer après un échec
+    await onPublishOutcome(run, carnet, { ok: false, error: e instanceof Error ? e.message : 'Erreur de publication LinkedIn' }).catch(() => {});
     throw e;
   }
 }

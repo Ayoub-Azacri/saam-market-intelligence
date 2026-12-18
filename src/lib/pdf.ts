@@ -1,7 +1,15 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
-const MAP: Record<string, string> = { '’': "'", '‘': "'", '“': '"', '”': '"', '–': '-', '—': '-', '•': '-', ' ': ' ', ' ': ' ', ' ': ' ', '…': '...' };
-const norm = (s: string) => Array.from(s).map((c) => MAP[c] ?? c).join('');
+const MAP: Record<string, string> = {
+  '’': "'", '‘': "'", '“': '"', '”': '"',
+  '–': '-', '—': '-', '‑': '-', '‐': '-', '−': '-',
+  '•': '-', '‣': '-', '▪': '-', '▸': '-', '✦': '*', '★': '*',
+  '→': '->', '←': '<-', '↔': '<->', '✓': '[OK]', '✔': '[OK]',
+  '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '…': '...',
+  '\u200b': '', '\u200c': '', '\u200d': '', '\ufeff': '',
+};
+export const normalizePdfText = (s: string) => Array.from(s).map((c) => MAP[c] ?? c).join('');
+const norm = normalizePdfText;
 
 export type PdfResult = { ok: true; bytes: Uint8Array; pages: number } | { ok: false; message: string };
 

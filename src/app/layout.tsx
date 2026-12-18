@@ -2,26 +2,29 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import Link from 'next/link';
 import { FeedbackWidget } from '@/components/Feedback';
+import { NavLinks } from '@/components/NavLinks';
+import { welcomeIdentity } from '@/lib/welcome-auth';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'Founder Post Agent', template: '%s · Founder Post Agent' },
-  description: 'Une veille sur les actualités de vos clients, des angles sourcés et un brouillon que vous relisez avant toute publication.',
+  title: { default: 'Newsjacking · Veille marché et contenus sourcés', template: '%s · Newsjacking' },
+  description: 'Veille marché et automatisation de contenu multi-canaux avec sources vérifiées et validation humaine.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#f5f5f7' };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const identity = await welcomeIdentity().catch(() => null);
   return (
     <html lang="fr" className="bg-background">
       <body className="font-sans">
         <a className="skip-link" href="#contenu">Aller au contenu</a>
         <header className="site-header">
           <div className="bar">
-            <Link href="/" className="brand">Founder Post Agent</Link>
+            <Link href="/" className="brand" aria-label="Newsjacking — Accueil">
+              <img src="/brand/horizontal-nuit.png" alt="Newsjacking" className="brand-logo" width={148} height={30} />
+            </Link>
             <nav aria-label="Navigation principale">
-              <Link href="/carnet">Mon carnet</Link>
-              <Link href="/confidentialite" className="hide-sm">Confidentialité</Link>
-              <Link href="/inscription" className="btn dark">Commencer</Link>
+              <NavLinks signedIn={Boolean(identity)} />
             </nav>
           </div>
         </header>

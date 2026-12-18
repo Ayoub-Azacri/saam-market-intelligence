@@ -6,5 +6,5 @@ export async function POST(request: NextRequest) {
   if (fetchSite !== 'same-origin') return new Response(null, { status: 403 });
   const client = await welcomeClient();
   await client?.auth.signOut({ scope: 'local' });
-  return NextResponse.redirect(new URL('/inscription', request.url), 303);
+  return NextResponse.redirect(new URL('/', request.url), 303);
 }
