@@ -2,7 +2,7 @@ name: Scheduled Watch and Nightly Purge
 
 on:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "0 * * * *"
     - cron: "30 3 * * *"
   workflow_dispatch:
 
@@ -10,14 +10,14 @@ jobs:
   trigger-cron:
     runs-on: ubuntu-latest
     steps:
-      - name: Run scheduled watch (08:00 UTC or manual)
-        if: github.event.schedule == '0 8 * * *' || github.event_name == 'workflow_dispatch'
+      - name: Run scheduler tick (hourly fallback or manual)
+        if: github.event.schedule == '0 * * * *' || github.event_name == 'workflow_dispatch'
         run: |
           if [ -z "${{ secrets.APP_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
             echo "APP_URL or CRON_SECRET not configured yet; skipping."
             exit 0
           fi
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/scheduled" \
+          curl -fsS "${{ secrets.APP_URL }}/api/cron/tick" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
 
       - name: Run nightly purge (03:30 UTC or manual)
@@ -27,5 +27,5 @@ jobs:
             echo "APP_URL or CRON_SECRET not configured yet; skipping."
             exit 0
           fi
-          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/purge" \
+          curl -fsS "${{ secrets.APP_URL }}/api/cron/purge" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
