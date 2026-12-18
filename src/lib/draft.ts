@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Port fidèle d'un nœud de code du workflow n8n « Founder Post Agent · Carnet éditorial (VF) » du 20/11/2026.
 // Les règles et les prompts sont repris tels quels : les modifier doit passer par les tests (tests/*.test.ts).
+import { detectLanguageMismatch } from './language';
 export function parseDraft(base0, text) {
 const __r = (() => {
 const base = base0;
@@ -80,19 +81,22 @@ try {
         return inner;
       });
       t = t.replace(new RegExp(',?\\s*' + verbs + '\\s+(?:le|la|l’|l\'|les|un|une)?\\s*(?:fondat\\w*|dirig\\w*|PDG|CEO|porte-parole|responsable|expert\\w*)[^.!?]{0,80}', 'gi'), m => { warnings.push('Attribution retirée : ' + m.trim().slice(0, 60)); return ''; });
+      const isFr = /^fr(en(ch|çais))?$/i.test(String(b.selection?.language || ''));
       for (const d0 of pubDates) {
         for (const off of [-1, 0, 1]) {
           const d = new Date(d0.getTime() + off * 86400000);
           const day = d.getUTCDate(), mo = months[d.getUTCMonth()], y = d.getUTCFullYear();
           const moRe = mo.replace(/e/g, '[eé]').replace(/u/g, '[uû]');
           const re = new RegExp('(?:depuis le|dès le|à partir du|le)\\s+(?:' + day + (day === 1 ? '|1er' : '') + ')\\s+' + moRe + '\\s+' + y + ',?\\s*', 'i');
-          if (re.test(t)) { t = t.replace(re, 'Récemment, '); warnings.push('Date de publication de l’article retirée : ce n’est pas forcément la date de l’événement.'); }
+          if (re.test(t)) { t = t.replace(re, isFr ? 'Récemment, ' : 'Recently, '); warnings.push('Date de publication de l’article retirée : ce n’est pas forcément la date de l’événement.'); }
         }
       }
       return t.replace(/[ \t]+([.,;:])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
     };
     J.draft.sections = J.draft.sections.map(s => ({ ...s, body: fix(s.body) }));
     if (typeof J.draft.draftText === 'string') { const w0 = warnings.length; J.draft.draftText = fix(J.draft.draftText); warnings.length = w0; }
+    const langCheck = detectLanguageMismatch(J.draft.draftText || '', b.selection?.language);
+    if (!langCheck.ok && langCheck.warning) warnings.push(langCheck.warning);
     if (warnings.length) J.review_warnings = warnings;
   }
 } catch (e) {}

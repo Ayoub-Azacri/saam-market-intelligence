@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { normalizePdfText } from './pdf';
 import { esc } from './text';
 
 const wrap = (input: string, W = 30): string[] => {
@@ -48,11 +49,12 @@ export async function carouselPdf(slides: Slide[], sourceDomain = ''): Promise<{
       const lilac = rgb(0.76, 0.65, 1);
       page.drawText('CARROUSEL · ' + (s.index + 1) + ' / 3', { x: 106, y: 1080 - 205, size: 32, font: bold, color: lilac });
       s.lines.forEach((l, k) => {
-        const size = Math.min(s.fontSize, Math.floor(864 / Math.max(1, l.length * 0.88)));
-        page.drawText(l, { x: 106, y: 1080 - (s.y0 + k * s.lineHeight), size, font: bold, color: rgb(1, 1, 1) });
+        const cleanLine = normalizePdfText(l);
+        const size = Math.min(s.fontSize, Math.floor(864 / Math.max(1, cleanLine.length * 0.88)));
+        page.drawText(cleanLine, { x: 106, y: 1080 - (s.y0 + k * s.lineHeight), size, font: bold, color: rgb(1, 1, 1) });
       });
       if (s.index < 2) page.drawText('Suite', { x: 885, y: 1080 - 960, size: 30, font: bold, color: lilac });
-      else if (sourceDomain) page.drawText('Source : ' + sourceDomain, { x: 106, y: 1080 - 960, size: 26, font: bold, color: lilac });
+      else if (sourceDomain) page.drawText('Source : ' + normalizePdfText(sourceDomain), { x: 106, y: 1080 - 960, size: 26, font: bold, color: lilac });
     }
     return { ok: true, bytes: await pdf.save() };
   } catch (e) {

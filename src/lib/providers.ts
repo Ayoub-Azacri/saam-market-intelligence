@@ -3,6 +3,7 @@
 const TAVILY = () => process.env.TAVILY_URL || 'https://api.tavily.com';
 const JINA = () => process.env.JINA_URL || 'https://r.jina.ai';
 const GROQ = () => process.env.GROQ_URL || 'https://api.groq.com';
+const MISTRAL = () => process.env.MISTRAL_URL || 'https://api.eu.mistral.ai';
 const CLOUDFLARE = () => process.env.CLOUDFLARE_URL || 'https://api.cloudflare.com';
 const env = (name: string, required = true): string => {
   const v = process.env[name] || '';
@@ -81,12 +82,38 @@ export async function jinaRead(url: string): Promise<{ publishedTime?: string; t
   } catch { return null; }
 }
 
-export async function groqChat(opts: { system: string; user: string; temperature: number }): Promise<string> {
+export interface LlmConfig {
+  provider: 'groq' | 'mistral_eu';
+  endpoint: string;
+  apiKey: string;
+  model: string;
+}
+
+export function resolveLlmConfig(): LlmConfig {
+  const provider = (process.env.LLM_PROVIDER || 'groq').toLowerCase() === 'mistral_eu' ? 'mistral_eu' : 'groq';
+  if (provider === 'mistral_eu') {
+    return {
+      provider: 'mistral_eu',
+      endpoint: MISTRAL() + '/v1/chat/completions',
+      apiKey: env('MISTRAL_API_KEY'),
+      model: process.env.MISTRAL_MODEL || 'mistral-small-latest',
+    };
+  }
+  return {
+    provider: 'groq',
+    endpoint: GROQ() + '/openai/v1/chat/completions',
+    apiKey: env('GROQ_API_KEY'),
+    model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  };
+}
+
+export async function groqChat(opts: { system: string; user: string; temperature: number; model?: string }): Promise<string> {
   return withRetry(async () => {
-    const r = await http(GROQ() + '/openai/v1/chat/completions', {
+    const cfg = resolveLlmConfig();
+    const r = await http(cfg.endpoint, {
       method: 'POST', timeoutMs: 55000,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env('GROQ_API_KEY') },
-      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', temperature: opts.temperature, messages: [{ role: 'system', content: opts.system }, { role: 'user', content: opts.user }] }),
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.apiKey },
+      body: JSON.stringify({ model: opts.model || cfg.model, temperature: opts.temperature, messages: [{ role: 'system', content: opts.system }, { role: 'user', content: opts.user }] }),
     });
     if (!r.ok) throw new ApiError('Le modèle de langage est indisponible (' + r.status + ')', r.status);
     const j = await r.json();
