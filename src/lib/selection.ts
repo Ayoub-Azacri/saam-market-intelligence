@@ -1,6 +1,6 @@
 import { FORMATS, LANGS_RUN } from './settings';
 
-const LANG_FR: Record<string, string> = { 'Français': 'French', 'Anglais': 'English', 'Allemand': 'German', 'Espagnol': 'Spanish', 'Autre': 'Other' };
+const LANG_FR: Record<string, string> = { 'Français': 'French', 'Anglais': 'English', 'Allemand': 'German', 'Italien': 'Italian', 'Espagnol': 'Spanish', 'Autre': 'Other' };
 
 export type SelectionInput = { angle: string; note?: string; format: string; language?: string; customLanguage?: string; confirmed?: boolean };
 

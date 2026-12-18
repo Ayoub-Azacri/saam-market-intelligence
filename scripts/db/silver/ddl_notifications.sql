@@ -24,7 +24,7 @@ create unique index if not exists runs_review_token_idx
 create table if not exists public.email_logs (
   id          uuid primary key default gen_random_uuid(),
   run_id      uuid not null references public.runs(id) on delete cascade,
-  kind        text not null check (kind in ('angles_ready', 'reminder_1', 'reminder_2', 'published', 'publish_failed')),
+  kind        text not null check (kind in ('angles_ready', 'reminder_1', 'reminder_2', 'no_news', 'run_failed', 'published', 'publish_failed')),
   recipient   text not null,
   provider_id text,
   error       text,

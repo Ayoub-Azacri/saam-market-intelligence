@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { db } from './db';
 
-export type EmailKind = 'angles_ready' | 'reminder_1' | 'reminder_2' | 'published' | 'publish_failed';
+export type EmailKind = 'angles_ready' | 'reminder_1' | 'reminder_2' | 'no_news' | 'run_failed' | 'published' | 'publish_failed';
 export type NotifyStage = 'none' | 'reminder_1' | 'reminder_2' | 'close' | 'done';
 
 const HOUR_MS = 3600 * 1000;
@@ -33,19 +33,19 @@ export function buildRunEmail(kind: EmailKind, ctx: { startupName: string; runUr
 
   if (kind === 'angles_ready') {
     return {
-      subject: `Vos angles ${brand} sont prêts (${company})`,
-      heading: 'Vos angles sont prêts',
-      body: `Votre veille planifiée pour ${company} vient de repérer des actualités pertinentes. Ouvrez la plateforme pour choisir votre angle et relire le brouillon avant toute publication.`,
-      ctaLabel: 'Choisir un angle',
+      subject: `Votre contenu ${brand} est prêt (${company})`,
+      heading: 'Votre contenu est prêt',
+      body: `Votre contenu est prêt. Relisez-le et validez-le avant publication. Votre veille planifiée pour ${company} a trouvé des actualités pertinentes.`,
+      ctaLabel: 'Relire mon contenu',
       ctaUrl: ctx.runUrl,
     };
   }
   if (kind === 'reminder_1') {
     return {
-      subject: `Rappel : vos angles ${brand} vous attendent`,
-      heading: 'Vos angles vous attendent',
-      body: `Vos propositions d’angles pour ${company} sont prêtes depuis une heure. Cliquez ci-dessous pour ouvrir le lancement et arrêter les relances.`,
-      ctaLabel: 'Ouvrir mes angles',
+      subject: `Rappel : votre contenu ${brand} vous attend`,
+      heading: 'Votre contenu vous attend',
+      body: `Votre contenu pour ${company} est prêt depuis une heure. Relisez-le et validez-le avant publication.`,
+      ctaLabel: 'Relire mon contenu',
       ctaUrl: ctx.runUrl,
     };
   }
@@ -54,8 +54,27 @@ export function buildRunEmail(kind: EmailKind, ctx: { startupName: string; runUr
       subject: `Dernier rappel : ce lancement expire dans 1 heure`,
       heading: 'Dernier rappel avant clôture',
       body: `Sans action de votre part, ce lancement planifié pour ${company} sera clôturé dans 1 heure. Aucun contenu ne sera publié sans votre validation.`,
-      ctaLabel: 'Choisir un angle maintenant',
+      ctaLabel: 'Relire mon contenu',
       ctaUrl: ctx.runUrl,
+    };
+  }
+  if (kind === 'no_news') {
+    return {
+      subject: `Rien à publier cette fois (${company})`,
+      heading: 'Rien à publier cette fois',
+      body: `Votre veille planifiée pour ${company} n’a trouvé aucune actualité suffisamment pertinente. Mieux vaut ne rien publier qu’un contenu forcé. Vous pouvez ajuster vos sujets à suivre depuis votre profil.`,
+      ctaLabel: 'Voir le détail',
+      ctaUrl: ctx.runUrl,
+    };
+  }
+  if (kind === 'run_failed') {
+    const extra = ctx.errorMessage ? ` Motif : ${ctx.errorMessage}` : '';
+    return {
+      subject: `Votre veille planifiée n’a pas abouti (${company})`,
+      heading: 'La veille n’a pas abouti',
+      body: `Malgré une nouvelle tentative automatique, la veille planifiée pour ${company} a rencontré une erreur.${extra} Votre profil est conservé et rien n’a été publié.`,
+      ctaLabel: 'Ouvrir mon profil',
+      ctaUrl: `${appBaseUrl()}/carnet`,
     };
   }
   if (kind === 'published') {
@@ -79,13 +98,15 @@ export function buildRunEmail(kind: EmailKind, ctx: { startupName: string; runUr
 
 function renderHtml(tpl: { heading: string; body: string; ctaLabel: string; ctaUrl: string }) {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const manageUrl = `${appBaseUrl()}/carnet`;
   return `<!doctype html><html lang="fr"><body style="margin:0;padding:24px;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#18181b;">
 <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e2e2e8;border-radius:16px;padding:28px;">
 <p style="margin:0 0 14px;font-size:13px;font-weight:700;color:#6b3fd4;letter-spacing:0.02em;">Newsjacking</p>
 <h1 style="margin:0 0 12px;font-size:22px;line-height:1.25;color:#18181b;">${esc(tpl.heading)}</h1>
 <p style="margin:0 0 22px;font-size:15px;line-height:1.55;color:#5e5e66;">${esc(tpl.body)}</p>
 <p style="margin:0 0 22px;"><a href="${esc(tpl.ctaUrl)}" style="display:inline-block;padding:12px 22px;border-radius:9999px;background:#6b3fd4;color:#ffffff;font-weight:600;font-size:15px;text-decoration:none;">${esc(tpl.ctaLabel)}</a></p>
-<p style="margin:0;font-size:12px;color:#636368;">Rien n’est publié sans votre validation sur la plateforme.</p>
+<p style="margin:0 0 8px;font-size:12px;color:#636368;">Rien n’est publié sans votre validation sur la plateforme.</p>
+<p style="margin:0;font-size:12px;color:#636368;"><a href="${esc(manageUrl)}" style="color:#6b3fd4;text-decoration:underline;">Mettre en pause ou désactiver ces e-mails dans Mon profil</a></p>
 </div></body></html>`;
 }
 
@@ -167,6 +188,28 @@ export async function onAnglesReady(run: { id: string; profile_key: string; trig
   if (carnet?.notify_email) {
     const runUrl = `${appBaseUrl()}/run/${run.id}?t=${token}`;
     await sendNotificationEmail({ runId: run.id, kind: 'angles_ready', to: carnet.notify_email, startupName: carnet.startup_name || '', runUrl });
+  }
+}
+
+/** Appelé quand une veille planifiée ne trouve aucune actualité pertinente. */
+export async function onNoNews(run: { id: string; profile_key: string; trigger: string }) {
+  if (run.trigger !== 'scheduled') return;
+  const { data: carnet } = await db().from('carnets').select('startup_name, notify_email').eq('profile_key', run.profile_key).maybeSingle();
+  await db().from('runs').update({ notify_stage: 'done', next_notify_at: null }).eq('id', run.id);
+  if (carnet?.notify_email) {
+    const runUrl = `${appBaseUrl()}/run/${run.id}`;
+    await sendNotificationEmail({ runId: run.id, kind: 'no_news', to: carnet.notify_email, startupName: carnet.startup_name || '', runUrl });
+  }
+}
+
+/** Appelé quand une veille planifiée échoue encore après sa relance automatique. */
+export async function onRunFailed(run: { id: string; profile_key: string; trigger: string }, errorMessage?: string) {
+  if (run.trigger !== 'scheduled') return;
+  const { data: carnet } = await db().from('carnets').select('startup_name, notify_email').eq('profile_key', run.profile_key).maybeSingle();
+  await db().from('runs').update({ notify_stage: 'done', next_notify_at: null, last_error: (errorMessage || '').slice(0, 500) }).eq('id', run.id);
+  if (carnet?.notify_email) {
+    const runUrl = `${appBaseUrl()}/run/${run.id}`;
+    await sendNotificationEmail({ runId: run.id, kind: 'run_failed', to: carnet.notify_email, startupName: carnet.startup_name || '', runUrl, errorMessage });
   }
 }
 
