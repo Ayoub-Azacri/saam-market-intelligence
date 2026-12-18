@@ -38,25 +38,27 @@ export default function Privacy() {
       <div className="table-scroll"><table className="plain"><thead><tr><th>Service</th><th>Rôle</th><th>Données envoyées</th></tr></thead><tbody>
         <tr><td>Tavily (États-Unis)</td><td>Recherche d’actualités, lecture de votre site</td><td>Requête de recherche, adresses de vos pages publiques</td></tr>
         <tr><td>Jina Reader</td><td>Lecture d’articles publics</td><td>Adresse de l’article</td></tr>
-        <tr><td>Groq (États-Unis)</td><td>Rédaction par un modèle de langage</td><td>Votre profil et des extraits d’articles</td></tr>
+        <tr><td>Groq (États-Unis)</td><td>Rédaction par un modèle de langage et transcription vocale</td><td>Votre profil, extraits d’articles ou enregistrement audio dicté</td></tr>
+        <tr><td>OpenAI via Vercel AI Gateway (États-Unis)</td><td>Suggestions de réponses du profil éditorial</td><td>Contexte d’entreprise et extrait des fichiers Markdown fournis</td></tr>
         <tr><td>Cloudflare Workers AI</td><td>Image d’illustration, pour le format « post avec image » seulement</td><td>Description de l’image</td></tr>
+        <tr><td>Gmail SMTP (Google)</td><td>Envoi des e-mails de veille et de validation</td><td>Votre adresse e-mail, le nom de votre entreprise et le lien sécurisé du brouillon</td></tr>
         <tr><td>LinkedIn</td><td>Publication, uniquement sur votre clic</td><td>Le texte validé et ses fichiers</td></tr>
-        <tr><td>Supabase et Vercel</td><td>Base de données et hébergement</td><td>Toutes les données du carnet</td></tr>
+        <tr><td>Supabase (UE Francfort) et Vercel</td><td>Base de données, authentification et hébergement</td><td>Toutes les données du profil et des lancements</td></tr>
       </tbody></table></div>
-      <p className="small muted">Plusieurs de ces services sont situés hors de l’Union européenne. Les garanties de chaque transfert (cadre de protection des données UE–États-Unis ou clauses contractuelles types) doivent être précisées par le responsable du traitement.</p>
+      <p className="small muted">Plusieurs de ces services sont situés hors de l’Union européenne. Les transferts reposent sur les clauses contractuelles types (CCT) ou le cadre UE-États-Unis. Vous pouvez mettre en pause ou arrêter les e-mails de veille à tout moment depuis <Link href="/carnet">Mon profil</Link>.</p>
 
       <h2>Combien de temps</h2>
       <ul>
         <li>Lancements, brouillons et fichiers : effacés automatiquement au bout de 30 jours.</li>
-        <li>Carnet et historique : effacés automatiquement après {days} jours sans utilisation.</li>
+        <li>Profil et historique : effacés automatiquement après {days} jours sans utilisation.</li>
         <li>Compteurs d’usage : effacés après 7 jours.</li>
         <li>Avis et réponses aux sondages : effacés après 12 mois.</li>
       </ul>
 
-      <h2>Cookies et stockage</h2>
-      <p>Ce site n’utilise aucun cookie de mesure ni de publicité. Il garde dans le stockage local de votre navigateur l’identifiant technique de votre profil pour retrouver vos contenus. Aucune police n’est chargée depuis un service tiers.</p>
+      <h2 id="cookies">Cookies et stockage</h2>
+      <p>Ce site n’utilise aucun cookie de suivi, de mesure d’audience ni de publicité. Seuls les cookies strictement nécessaires à la connexion Supabase et le stockage local du navigateur (identifiant technique du profil et fermeture du bandeau d’information) sont utilisés. Aucune police n’est chargée depuis un service tiers.</p>
 
-      <h2>Vos droits</h2>
+      <h2 id="vos-droits">Vos droits</h2>
       <p>Vous pouvez à tout moment arrêter votre veille, modifier votre profil, <strong>télécharger toutes vos données</strong> ou <strong>supprimer votre profil</strong> depuis la page <Link href="/carnet">Mon profil</Link>, sans nous écrire. Pour l’accès, la rectification, la limitation ou l’opposition, écrivez {c.complete ? <>à <a href={'mailto:' + c.email}>{c.email}</a></> : 'au responsable du traitement'}. Vous pouvez aussi saisir la CNIL.</p>
 
       <h2 id="profil-editorial">Le profil éditorial de votre compte</h2>
