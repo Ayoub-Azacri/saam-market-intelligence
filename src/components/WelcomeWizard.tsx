@@ -33,12 +33,32 @@ const DEMO_PREFILL: Draft = {
   instructions: 'Phrases courtes, ton concret de fondateur et aucune promesse non prouvée.',
 };
 
-export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProfile; demo?: boolean }) {
+export function WelcomeWizard({
+  initial,
+  demo = false,
+  linkedinConnected = false,
+  linkedinName = '',
+  linkedinStatus = '',
+  highlightLinkedin = false,
+}: {
+  initial?: WelcomeProfile;
+  demo?: boolean;
+  linkedinConnected?: boolean;
+  linkedinName?: string;
+  linkedinStatus?: string;
+  highlightLinkedin?: boolean;
+}) {
   const [draft, setDraft] = useState<Draft>(initial ?? (demo ? DEMO_PREFILL : blank));
   const [stepIdx, setStepIdx] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(Boolean(initial && linkedinStatus === 'ok'));
   const [busy, setBusy] = useState(false);
+  const [liBusy, setLiBusy] = useState(false);
+  const [liError, setLiError] = useState(
+    linkedinStatus && linkedinStatus !== 'ok'
+      ? 'La connexion LinkedIn n’a pas abouti. Vous pouvez réessayer ici ou plus tard depuis votre profil.'
+      : '',
+  );
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const [customTone, setCustomTone] = useState('');
@@ -118,6 +138,20 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
     } catch { /* fallback to standard preview */ }
     finally { setDemoGenerating(false); }
   }
+  async function connectLinkedinNow() {
+    setLiBusy(true);
+    setLiError('');
+    try {
+      const res = await fetch('/api/linkedin/connect?next=/bienvenue');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) throw new Error(json.error || 'Connexion LinkedIn indisponible pour le moment.');
+      window.location.href = json.url;
+    } catch (cause) {
+      setLiError(cause instanceof Error ? cause.message : 'Connexion LinkedIn indisponible.');
+      setLiBusy(false);
+    }
+  }
+
   async function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === 0 && draft.company.trim().length < 2) { setError('Champ obligatoire : saisissez un nom d’au moins deux caractères.'); return; }
@@ -167,6 +201,27 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
             )}
           </header>
           {!done && <WelcomeStepper step={step} total={ACTIVE_STEPS.length} index={stepIdx} />}
+          {!done && !demo && (
+            <div className={`wizard-li-banner${highlightLinkedin ? ' highlight' : ''}${linkedinConnected ? ' connected' : ''}`} role="region" aria-label="Connexion LinkedIn">
+              <div className="wizard-li-banner-text">
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+                  <rect width="24" height="24" rx="4" fill="#0A66C2" />
+                  <path fill="#ffffff" d="M7.5 18.5H5V10h2.5v8.5zM6.25 8.95A1.45 1.45 0 1 1 6.25 6.05a1.45 1.45 0 0 1 0 2.9zM19 18.5h-2.5v-4.25c0-1.01-.02-2.31-1.41-2.31-1.41 0-1.63 1.1-1.63 2.24v4.32H11V10h2.4v1.16h.03c.33-.63 1.15-1.3 2.37-1.3 2.54 0 3.2 1.67 3.2 3.84v4.8z" />
+                </svg>
+                {linkedinConnected ? (
+                  <span><strong>LinkedIn connecté{linkedinName ? ` (${linkedinName})` : ''}</strong> — prêt pour publier en un clic après validation.</span>
+                ) : (
+                  <span><strong>Connectez LinkedIn dès maintenant</strong> pour publier vos brouillons validés sans blocage.</span>
+                )}
+              </div>
+              {!linkedinConnected && (
+                <button type="button" className="btn small" disabled={liBusy} onClick={connectLinkedinNow}>
+                  {liBusy ? 'Redirection…' : 'Connecter LinkedIn'}
+                </button>
+              )}
+            </div>
+          )}
+          {liError && <p className="field-error" role="alert" style={{ marginBottom: 12 }}>{liError}</p>}
           <section className="wizard-question" aria-labelledby="welcome-heading">
             {done ? <>
               <p className="wizard-eyebrow"><Icon name="check" size={18} /> Parcours terminé</p>
@@ -178,8 +233,37 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
                     : 'Voici ce que l’agent produit à partir de vos réponses. Créez votre compte pour lancer la veille sur l’actualité réelle de votre marché et publier.'
                   : 'Votre profil éditorial est enregistré. Vous pouvez lancer une veille et préparer votre premier contenu.'}
               </p>
+              {!demo && (
+                <div className={`wizard-li-card${linkedinConnected ? ' connected' : ''}`}>
+                  <div className="wizard-li-card-head">
+                    <span className="wizard-li-title">
+                      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <rect width="24" height="24" rx="4" fill="#0A66C2" />
+                        <path fill="#ffffff" d="M7.5 18.5H5V10h2.5v8.5zM6.25 8.95A1.45 1.45 0 1 1 6.25 6.05a1.45 1.45 0 0 1 0 2.9zM19 18.5h-2.5v-4.25c0-1.01-.02-2.31-1.41-2.31-1.41 0-1.63 1.1-1.63 2.24v4.32H11V10h2.4v1.16h.03c.33-.63 1.15-1.3 2.37-1.3 2.54 0 3.2 1.67 3.2 3.84v4.8z" />
+                      </svg>
+                      <strong>Publication LinkedIn</strong>
+                    </span>
+                    <span className={`badge${linkedinConnected ? ' ok' : ''}`}>
+                      {linkedinConnected ? 'Connecté' : 'Recommandé'}
+                    </span>
+                  </div>
+                  <p className="small muted" style={{ marginTop: 8 }}>
+                    {linkedinConnected
+                      ? `Votre compte LinkedIn${linkedinName ? ` (${linkedinName})` : ''} est relié. Vos contenus validés pourront être publiés en un clic.`
+                      : 'Reliez votre compte LinkedIn dès maintenant pour éviter tout blocage au moment de publier. Rien n’est publié sans votre validation.'}
+                  </p>
+                  {!linkedinConnected && (
+                    <div className="actions" style={{ marginTop: 12 }}>
+                      <button type="button" className="btn small" disabled={liBusy} onClick={connectLinkedinNow}>
+                        {liBusy ? 'Redirection vers LinkedIn…' : 'Connecter mon compte LinkedIn'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="wizard-nav">
                 <button type="button" className="btn ghost" onClick={() => { setDone(false); go(lastIdx); }}>Revoir mes réponses</button>
+                {!demo && <Link className="btn ghost" href="/carnet">Retour à mon profil</Link>}
                 <Link className="btn" href={demo ? '/inscription' : '/generer'}>{demo ? 'Créer mon compte' : 'Préparer un brouillon'}<Icon name="arrow" /></Link>
               </div>
             </> : <form onSubmit={next} noValidate>
@@ -236,6 +320,34 @@ export function WelcomeWizard({ initial, demo = false }: { initial?: WelcomeProf
               {reading && <p className="help" role="status">Lecture des fichiers…</p>}
               {busy && <p className="help" role="status">Enregistrement…</p>}
               {error && <p className="field-error" role="alert">{error}</p>}
+              {!demo && (
+                <div className={`wizard-li-card${linkedinConnected ? ' connected' : ''}`}>
+                  <div className="wizard-li-card-head">
+                    <span className="wizard-li-title">
+                      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+                        <rect width="24" height="24" rx="4" fill="#0A66C2" />
+                        <path fill="#ffffff" d="M7.5 18.5H5V10h2.5v8.5zM6.25 8.95A1.45 1.45 0 1 1 6.25 6.05a1.45 1.45 0 0 1 0 2.9zM19 18.5h-2.5v-4.25c0-1.01-.02-2.31-1.41-2.31-1.41 0-1.63 1.1-1.63 2.24v4.32H11V10h2.4v1.16h.03c.33-.63 1.15-1.3 2.37-1.3 2.54 0 3.2 1.67 3.2 3.84v4.8z" />
+                      </svg>
+                      <strong>Publication LinkedIn</strong>
+                    </span>
+                    <span className={`badge${linkedinConnected ? ' ok' : ''}`}>
+                      {linkedinConnected ? 'Connecté' : 'Recommandé'}
+                    </span>
+                  </div>
+                  <p className="small muted" style={{ marginTop: 8 }}>
+                    {linkedinConnected
+                      ? `Votre compte LinkedIn${linkedinName ? ` (${linkedinName})` : ''} est relié. Vos contenus validés pourront être publiés en un clic.`
+                      : 'Reliez votre compte LinkedIn dès maintenant pour éviter tout blocage au moment de publier. Rien n’est publié sans votre validation.'}
+                  </p>
+                  {!linkedinConnected && (
+                    <div className="actions" style={{ marginTop: 12 }}>
+                      <button type="button" className="btn small" disabled={liBusy} onClick={connectLinkedinNow}>
+                        {liBusy ? 'Redirection vers LinkedIn…' : 'Connecter mon compte LinkedIn'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="wizard-nav">
                 {stepIdx > 0 || editing ? <button type="button" className="btn ghost" disabled={busy || reading} onClick={back}><Icon name="arrowLeft" size={17} /> Retour</button> : <Link className="wizard-exit" href={demo ? '/inscription' : '/'}>Quitter</Link>}
                 <div>

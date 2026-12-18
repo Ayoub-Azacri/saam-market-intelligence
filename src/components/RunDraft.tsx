@@ -1,12 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { api, ApiFailure, download, downloadSlidePng } from '@/lib/client';
 import { FORMAT_LABELS } from '@/lib/settings';
+import { buildBentoNewsletter } from '@/lib/newsletter';
 import { ErrorBox } from './ErrorBox';
 import { Icon } from './Icon';
 import { MicroSurvey } from './Feedback';
+import { LinkedInSvg, PostPreviewCard } from './PostPreviewCard';
 import { Steps } from './Steps';
+import { StudioIcon } from './StudioFormatThumb';
 import { LANG_LABEL } from './RunAngles';
 
 const PUBLISHABLE = ['LinkedIn post', 'LinkedIn post + image', 'LinkedIn carousel'];
@@ -19,6 +23,7 @@ const REMINDERS = [
 ] as const;
 
 export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
+  const router = useRouter();
   const d = run.draft;
   const [text, setText] = useState<string>(d.draftText);
   const [busy, setBusy] = useState(false);
@@ -54,7 +59,7 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
     try { await api(`/api/runs/${run.id}/back`, { method: 'POST', body: {} }); onDone(); }
     catch (e) { const f = e as ApiFailure; setErrors(f.errors.length ? f.errors : [f.message]); } finally { setBusy(false); }
   }
-  async function discard() { if (confirm('Écarter ce brouillon ? Rien ne sera publié et il ne pourra pas être récupéré.')) { await api(`/api/runs/${run.id}/discard`, { method: 'POST', body: {} }); onDone(); } }
+  async function discard() { if (confirm('Écarter et supprimer définitivement ce brouillon ? Rien ne sera publié.')) { await api(`/api/runs/${run.id}/discard`, { method: 'POST', body: {} }); router.push('/carnet'); } }
 
   return (
     <>
@@ -74,6 +79,19 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
 
         <div className="review-grid">
           <div>
+            <section className="card remise-preview-panel" aria-labelledby="review-preview-title">
+              <h2 id="review-preview-title" style={{ fontSize: 18, marginBottom: 12 }}>Aperçu du rendu</h2>
+              <PostPreviewCard
+                authorName={run.startup_name || 'Votre entreprise'}
+                title={d.title}
+                format={d.format}
+                text={text}
+                sources={d.sources || []}
+                slides={(run.slides || []).map((svg: string, i: number) => ({ heading: `Page ${i + 1}`, svg }))}
+                compact
+              />
+              <p className="fine muted" style={{ marginTop: 10 }}>Aperçu indicatif, l’affichage sur LinkedIn peut varier.</p>
+            </section>
             <section className="card" aria-labelledby="editor-label">
               <label id="editor-label" htmlFor="editor" style={{ marginTop: 0 }}>Texte final <span className="hint">modifiable</span></label>
               <textarea id="editor" className="editor" value={text} onChange={(e) => setText(e.target.value)} aria-describedby={d.format === 'LinkedIn carousel' ? 'slide-counter' : undefined} />
@@ -105,15 +123,19 @@ export function RunReview({ run, onDone }: { run: any; onDone: () => void }) {
           </div>
 
           <aside className="card" aria-labelledby="claims-title">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h2 id="claims-title" style={{ fontSize: 22, margin: 0 }}>Affirmations et sources</h2>
-              {claims.length > 1 && (
-                <button type="button" className="btn ghost small" onClick={toggleAllClaims}>
-                  {allClaimsSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
-                </button>
-              )}
-            </div>
-            <p className="small muted" style={{ marginTop: 6 }}>Cochez les sources que vous souhaitez suivre ({verifiedCount}/{claims.length}). Vous pouvez aussi n’en cocher qu’une partie.</p>
+            <h2 id="claims-title" style={{ fontSize: 22, margin: 0 }}>Affirmations et sources</h2>
+            <p className="small muted" style={{ marginTop: 6 }}>Cochez les sources que vous souhaitez suivre ({verifiedCount}/{claims.length}).</p>
+            {claims.length > 1 && (
+              <label className={'check select-all-check' + (allClaimsSelected ? ' done' : '')} style={{ marginTop: 12, paddingBottom: 10, borderBottom: '1px solid var(--hairline)' }}>
+                <input
+                  type="checkbox"
+                  checked={allClaimsSelected}
+                  ref={(el) => { if (el) el.indeterminate = verifiedCount > 0 && !allClaimsSelected; }}
+                  onChange={toggleAllClaims}
+                />
+                <span><strong>Tout sélectionner</strong></span>
+              </label>
+            )}
             <div style={{ marginTop: 10 }}>
               {claims.map((c, i) => (
                 <div className="claim" key={i}>
@@ -136,47 +158,191 @@ export function RunDelivered({ run, onDone }: { run: any; onDone: () => void }) 
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const fmt = d.format;
+  const company = run.startup_name || 'Votre entreprise';
+  const finalText = run.final_text || d.draftText || '';
   const asset = (kind: string, name: string) => download(`/api/runs/${run.id}/asset?kind=${kind}`, name).catch((e) => setMsg(e.message));
+  const uniqueSources = [...new Set<string>((d.sources || []).map((s: any) => s.url).filter(Boolean))];
+
   async function publish() {
     if (!confirm('Publier maintenant sur LinkedIn ? Le texte sera visible publiquement. Vous avez relu le texte et vérifié les sources.')) return;
     setBusy(true); setMsg('');
-    try { await api(`/api/runs/${run.id}/publish`, { method: 'POST', body: {} }); onDone(); } catch (e) { setMsg((e as ApiFailure).message); } finally { setBusy(false); }
+    try { await api(`/api/runs/${run.id}/publish`, { method: 'POST', body: {} }); onDone(); }
+    catch (e) { setMsg((e as ApiFailure).message); }
+    finally { setBusy(false); }
   }
+
+  function downloadHtml() {
+    const { html } = buildBentoNewsletter({
+      title: d.title,
+      text: finalText,
+      company,
+      sources: d.sources || [],
+    });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'newsletter-newsjacking.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <>
-      <div className="page-title"><div className="inner">
-        <p className="eyebrow">Remise · {FORMAT_LABELS[fmt] || fmt}</p>
-        <h1>{d.title}</h1>
-      </div></div>
-      <div className="band tight"><div className="inner">
+    <div className="band parchment">
+      <div className="inner studio-wrap">
+        <span className="remise-valid-pill">
+          <Icon name="check" size={15} />
+          <span>{run.status === 'published' ? 'Publié sur LinkedIn' : 'Contenu validé'}</span>
+        </span>
+        <h1 className="studio-h1" style={{ marginTop: 12 }}>{d.title}</h1>
         <Steps current={3} />
-        {run.status === 'published' && <ErrorBox tone="ok" title="Publié sur LinkedIn" focusOnShow={false} />}
-        {msg && <ErrorBox title="Cette action n’a pas abouti" items={[msg]} />}
-        <section className="card">
-          <h2>Texte validé</h2>
-          <pre className="final" style={{ marginTop: 12 }}>{run.final_text}</pre>
-          <div className="actions">
-            <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(run.final_text); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { setMsg('Le texte n’a pas pu être copié automatiquement. Sélectionnez-le puis copiez-le à la main.'); } }}><Icon name={copied ? 'check' : 'copy'} size={17} />{copied ? 'Copié' : 'Copier le texte'}</button>
-            {fmt === 'LinkedIn post + image' && run.image_status === 'generated' && <button className="btn ghost" onClick={() => asset('image', 'visuel.png')}><Icon name="download" size={17} />Télécharger le visuel</button>}
-            {fmt === 'LinkedIn carousel' && !run.carousel_pdf_message && <button className="btn ghost" onClick={() => asset('carousel_pdf', 'carrousel-linkedin.pdf')}><Icon name="download" size={17} />Télécharger le carrousel PDF</button>}
-            {fmt === 'One-pager PDF' && <button className="btn ghost" onClick={() => asset('document_pdf', 'fiche.pdf')}><Icon name="download" size={17} />Télécharger le PDF</button>}
+        {msg && <div style={{ marginBottom: 16 }}><ErrorBox title="Cette action n’a pas abouti" items={[msg]} /></div>}
+
+        <div className="remise-grid">
+          <section className="card remise-preview-panel" aria-labelledby="remise-preview-title">
+            <h2 id="remise-preview-title" style={{ fontSize: 18, marginBottom: 12 }}>Aperçu du rendu</h2>
+            <PostPreviewCard
+              authorName={company}
+              title={d.title}
+              format={fmt}
+              text={finalText}
+              sources={d.sources || []}
+              slides={(run.slides || []).map((svg: string, i: number) => ({ heading: `Page ${i + 1}`, svg }))}
+              compact
+            />
+            <p className="fine muted" style={{ marginTop: 10 }}>Aperçu indicatif, l’affichage sur LinkedIn peut varier.</p>
+          </section>
+
+          <div className="remise-actions-col">
+            <section className="card" aria-labelledby="remise-publish-title">
+              <div className="card-head-row">
+                <h2 id="remise-publish-title" style={{ fontSize: 19 }}>Publier sur LinkedIn</h2>
+                <LinkedInSvg size={22} />
+              </div>
+              <p className="small muted" style={{ marginTop: 8 }}>
+                Rien ne part sans votre clic. Copiez le texte, publiez directement ou téléchargez le HTML prêt à l’envoi.
+              </p>
+
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(finalText);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2500);
+                    } catch {
+                      setMsg('Le texte n’a pas pu être copié automatiquement. Sélectionnez-le ci-dessous.');
+                    }
+                  }}
+                >
+                  <Icon name={copied ? 'check' : 'copy'} size={17} />
+                  <span>{copied ? 'Copié' : 'Copier le texte'}</span>
+                </button>
+
+                {PUBLISHABLE.includes(fmt) && run.status === 'approved' ? (
+                  <button type="button" className="btn" disabled={busy} onClick={publish}>
+                    <LinkedInSvg size={16} />
+                    <span>{busy ? 'Publication…' : 'Publier sur LinkedIn'}</span>
+                  </button>
+                ) : (
+                  <a className="btn" href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">
+                    <LinkedInSvg size={16} />
+                    <span>Ouvrir LinkedIn</span>
+                    <StudioIcon name="arrowUpRight" size={15} />
+                  </a>
+                )}
+
+                <button type="button" className="btn ghost" onClick={downloadHtml}>
+                  <Icon name="download" size={16} />
+                  <span>Télécharger le HTML</span>
+                </button>
+
+                {fmt === 'LinkedIn post + image' && run.image_status === 'generated' && (
+                  <button type="button" className="btn ghost" onClick={() => asset('image', 'visuel.png')}>
+                    <Icon name="download" size={16} />
+                    <span>Télécharger le visuel</span>
+                  </button>
+                )}
+
+                {fmt === 'LinkedIn carousel' && !run.carousel_pdf_message && (
+                  <button type="button" className="btn ghost" onClick={() => asset('carousel_pdf', 'carrousel-linkedin.pdf')}>
+                    <Icon name="download" size={16} />
+                    <span>Télécharger le carrousel</span>
+                  </button>
+                )}
+
+                {fmt === 'One-pager PDF' && (
+                  <button type="button" className="btn ghost" onClick={() => asset('document_pdf', 'fiche.pdf')}>
+                    <Icon name="download" size={16} />
+                    <span>Télécharger la fiche</span>
+                  </button>
+                )}
+              </div>
+
+              <details className="remise-details">
+                <summary>Voir le texte validé</summary>
+                <pre className="final" style={{ marginTop: 10 }}>{finalText}</pre>
+              </details>
+
+              {uniqueSources.length > 0 && (
+                <div className="remise-sources">
+                  <strong>Source{uniqueSources.length > 1 ? 's' : ''}</strong>
+                  <div className="remise-source-list">
+                    {uniqueSources.map((u) => {
+                      let host = u;
+                      try { host = new URL(u).hostname.replace(/^www\./, ''); } catch { /* ignore */ }
+                      return (
+                        <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="studio-source-link">
+                          <span>{host}</span>
+                          <StudioIcon name="arrowUpRight" size={14} />
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {fmt === 'LinkedIn carousel' && run.slides && (
+              <section className="card">
+                <h2 style={{ fontSize: 18 }}>Pages du carrousel</h2>
+                <div className="slides" style={{ marginTop: 14 }}>
+                  {run.slides.map((svg: string, i: number) => (
+                    <figure key={i}>
+                      <img alt={`Page ${i + 1} sur ${run.slides.length}`} src={'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)))} />
+                      <div className="actions">
+                        <button type="button" className="btn ghost small" onClick={() => downloadSlidePng(svg, `page-${i + 1}.png`).catch(() => setMsg('L’image n’a pas pu être créée.'))}>
+                          <Icon name="download" size={15} />
+                          <span>PNG</span>
+                        </button>
+                      </div>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <MicroSurvey
+              id="delivered-time-saved"
+              runId={run.id}
+              stage={run.status}
+              question="Ce contenu vous fait-il gagner du temps ?"
+              options={[{ id: 'oui', label: 'Oui' }, { id: 'un-peu', label: 'Un peu' }, { id: 'non', label: 'Non' }]}
+              followUp="Qu’est-ce qui vous a manqué ou gêné ?"
+              followUpWhen={['un-peu', 'non']}
+            />
+
+            <div className="actions">
+              <Link className="btn ghost" href="/carnet">Retour à mon profil</Link>
+              <Link className="btn ghost" href="/analytics">Voir mes statistiques</Link>
+            </div>
           </div>
-          {fmt === 'LinkedIn carousel' && run.carousel_pdf_message && <ErrorBox tone="warn" title="Le PDF du carrousel n’est pas disponible" items={[run.carousel_pdf_message]} focusOnShow={false} />}
-        </section>
-        {fmt === 'LinkedIn carousel' && run.slides && (
-          <section className="card"><h2>Diapositives</h2><div className="slides" style={{ marginTop: 16 }}>{run.slides.map((svg: string, i: number) => (
-            <figure key={i}><img alt={`Diapositive ${i + 1} sur 3`} src={'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)))} />
-              <div className="actions"><button className="btn ghost small" onClick={() => downloadSlidePng(svg, `diapositive-${i + 1}.png`).catch(() => setMsg('L’image n’a pas pu être créée. Réessayez ou téléchargez le PDF.'))}><Icon name="download" size={16} />Télécharger le PNG</button></div></figure>))}</div></section>
-        )}
-        {PUBLISHABLE.includes(fmt) && run.status === 'approved' && (
-          <section className="card"><h2>Publier sur LinkedIn</h2>
-            <p className="muted" style={{ marginTop: 6 }}>La publication ne part que sur votre clic. Votre compte n’est pas connecté ? <Link href="/carnet">Connectez-le dans votre profil</Link>, ou copiez le texte ci-dessus.</p>
-            <div className="actions"><button className="btn" disabled={busy} onClick={publish}>{busy ? 'Publication…' : 'Publier sur LinkedIn'}</button></div></section>
-        )}
-        <section className="card"><h2>Sources</h2><div style={{ marginTop: 8 }}>{[...new Set<string>(d.sources.map((s: any) => s.url))].map((u) => <p className="src small" key={u}><a href={u} target="_blank" rel="noopener noreferrer">{u}<Icon name="external" size={13} /></a></p>)}</div></section>
-        <MicroSurvey id="delivered-time-saved" runId={run.id} stage={run.status} question="Ce contenu vous fait-il gagner du temps ?" options={[{ id: 'oui', label: 'Oui' }, { id: 'un-peu', label: 'Un peu' }, { id: 'non', label: 'Non' }]} followUp="Qu’est-ce qui vous a manqué ou gêné ?" followUpWhen={['un-peu', 'non']} />
-        <div className="actions"><Link className="btn ghost" href="/carnet">Retour à mon profil</Link></div>
-      </div></div>
-    </>
+        </div>
+      </div>
+    </div>
   );
 }
