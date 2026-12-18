@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const { data: carnets } = await db().from('carnets').select('profile_key, profile, query, schedule_days, schedule_time, timezone, last_slot_key').eq('watch_active', true);
   const started: string[] = [];
   for (const c of (carnets || []).slice(0, 200)) {
-    const slot = slotFor(new Date(), c.timezone || 'Europe/Paris', c.schedule_days || [1, 4], c.schedule_time || '09:00', c.profile_key);
+    const slot = slotFor(new Date(), c.timezone || 'Europe/Paris', c.schedule_days || [1, 4], c.schedule_time || '09:00', c.profile_key, c.profile?.schedule?.times);
     if (!slot.due || c.last_slot_key === slot.slotKey || started.length >= 2) continue;
     const claimed = await db().from('carnets').update({ last_slot_key: slot.slotKey }).eq('profile_key', c.profile_key).neq('last_slot_key', slot.slotKey);
     if (claimed.error) continue;
