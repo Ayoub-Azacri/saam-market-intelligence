@@ -116,6 +116,9 @@ test('carrousel : 3 diapositives SVG et un PDF de 3 pages', async () => {
   const pdf = await carouselPdf(slides, 'presse.fr');
   assert.equal(pdf.ok, true);
   if (pdf.ok) assert.equal(String.fromCharCode(...pdf.bytes.slice(0, 4)), '%PDF');
+  const typoSlides = buildSlides('Avengers – Doomsday : 300 M$ de budget.\n\nLes studios VFX s\u2019adaptent \u2192 plus de qualité\u2026\n\nHecat Studio garde un niveau\u2011IMAX.', 'presse.fr');
+  const typoPdf = await carouselPdf(typoSlides, 'presse.fr');
+  assert.equal(typoPdf.ok, true);
   assert.throws(() => buildSlides('Un.\n\nDeux.'));
 });
 test('PDF : les caractères non latins sont signalés, une fiche trop longue est refusée', async () => {
@@ -125,4 +128,6 @@ test('PDF : les caractères non latins sont signalés, une fiche trop longue est
   assert.equal(long.ok, false);
   const ok = await documentPdf('Titre', 'Un paragraphe court.', [{ claim: 'c', url: 'https://presse.fr/a' }], true);
   assert.equal(ok.ok, true);
+  const typo = await documentPdf('Titre', 'Point\u2011clé \u2192 résultat \u2726 propre\u200b.', [{ claim: 'c', url: 'https://presse.fr/a' }], true);
+  assert.equal(typo.ok, true);
 });

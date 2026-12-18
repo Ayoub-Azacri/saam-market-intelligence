@@ -4,7 +4,8 @@ import { normalizeLink, unreadable, isPersonalProfile } from '../src/lib/text';
 import { validateProfileInput, buildProfile, hashCarnet } from '../src/lib/validate';
 import { checkArticle, groupArticles, normUrl } from '../src/lib/sources';
 import { equivalent, buildShortlistPrompt, buildDraftPrompt, SPECS } from '../src/lib/prompts';
-import { slotFor } from '../src/lib/schedule';
+import { slotFor, nextScheduledSlot } from '../src/lib/schedule';
+import { readSelection } from '../src/lib/selection';
 import { encrypt, decrypt } from '../src/lib/crypto';
 import { escapeCommentary } from '../src/lib/linkedin';
 
@@ -108,4 +109,29 @@ test('le chiffrement des jetons est réversible et authentifié', () => {
 });
 test('le texte LinkedIn est échappé pour ne pas être tronqué', () => {
   assert.equal(escapeCommentary('Bonjour (équipe) #tag'), 'Bonjour \\(équipe\\) #tag');
+});
+test('slotFor et buildProfile gèrent une heure distincte par jour planifié', () => {
+  const v = validateProfileInput({ ...good, frequency: 'Deux fois par semaine', day1: 'Jeudi', hour1: '14:00', day2: 'Lundi', hour2: '08:00' });
+  assert.equal(v.valid, true);
+  const { profile } = buildProfile(v.input);
+  assert.deepEqual(profile.schedule.days, [1, 4]);
+  assert.deepEqual(profile.schedule.times, ['08:00', '14:00']);
+  // Lundi 14 déc 2026 à 08:00 Paris = 07:00 UTC
+  assert.equal(slotFor(new Date('2026-12-14T07:00:00Z'), 'Europe/Paris', profile.schedule.days, profile.schedule.time, 'k', profile.schedule.times).due, true);
+  // Jeudi 17 déc 2026 à 14:00 Paris = 13:00 UTC
+  assert.equal(slotFor(new Date('2026-12-17T13:00:00Z'), 'Europe/Paris', profile.schedule.days, profile.schedule.time, 'k', profile.schedule.times).due, true);
+  assert.equal(slotFor(new Date('2026-12-17T07:00:00Z'), 'Europe/Paris', profile.schedule.days, profile.schedule.time, 'k', profile.schedule.times).due, false);
+  const nxt = nextScheduledSlot(new Date('2026-12-14T10:00:00Z'), 'Europe/Paris', profile.schedule.days, profile.schedule.time, profile.schedule.times);
+  assert.equal(nxt?.day, 4);
+  assert.equal(nxt?.time, '14:00');
+});
+test('readSelection reprend la langue du profil si aucune langue n’est envoyée', () => {
+  const cp = {
+    ctx: { profile: { language: 'English', language_choice: 'English' } },
+    shortlist: { angles: [{ label: 'A', hook: 'h', stance: 's', articleRefs: [{ articleId: 'art-1', dateStatus: 'ok' }] }] },
+    articles: [{ articleId: 'art-1', url: 'https://presse.fr/a' }],
+  };
+  const res = readSelection(cp, { angle: 'A', format: 'LinkedIn post' });
+  assert.equal(res.valid, true);
+  assert.equal(res.selection?.language, 'English');
 });

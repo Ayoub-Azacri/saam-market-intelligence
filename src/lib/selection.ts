@@ -2,7 +2,7 @@ import { FORMATS, LANGS_RUN } from './settings';
 
 const LANG_FR: Record<string, string> = { 'Français': 'French', 'Anglais': 'English', 'Allemand': 'German', 'Espagnol': 'Spanish', 'Autre': 'Other' };
 
-export type SelectionInput = { angle: string; note?: string; format: string; language: string; customLanguage?: string; confirmed?: boolean };
+export type SelectionInput = { angle: string; note?: string; format: string; language?: string; customLanguage?: string; confirmed?: boolean };
 
 /** Port de « 4a. Read selection » : contrôle le choix du fondateur contre ce que le code a vérifié. */
 export function readSelection(cp: { ctx: any; shortlist: any; articles: any[] }, f: SelectionInput) {
@@ -11,8 +11,10 @@ export function readSelection(cp: { ctx: any; shortlist: any; articles: any[] },
   if (['Abort', 'Arrêter ici'].includes(angleLabel)) return { valid: false, aborted: true, problems: [] as string[], ctx };
   const note = String(f.note || '').trim().slice(0, 600);
   const format = String(f.format || '').trim();
-  let language = LANG_FR[String(f.language || '').trim()] || String(f.language || '').trim();
-  const custom = String(f.customLanguage || '').trim().slice(0, 70);
+  const profileChoice = String(ctx?.profile?.language_choice || ctx?.profile?.language || 'French').trim();
+  const rawLang = String(f.language || profileChoice).trim();
+  let language = LANG_FR[rawLang] || rawLang;
+  const custom = String(f.customLanguage || (profileChoice === 'Other' ? ctx?.profile?.language || '' : '')).trim().slice(0, 70);
   const problems: string[] = [];
   const angle = sl.angles.find((a: any) => a.label === angleLabel);
   if (!angle) problems.push('Choisissez un des angles proposés.');
