@@ -4,11 +4,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ErrorBox } from '@/components/ErrorBox';
 import { api, ApiFailure, download, store } from '@/lib/client';
+import { nextScheduledSlot } from '@/lib/schedule';
 import { DAYS } from '@/lib/settings';
+
+function LinkedInLogo({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <rect width="24" height="24" rx="4" fill="#0A66C2" />
+      <path fill="#ffffff" d="M7.5 18.5H5V10h2.5v8.5zM6.25 8.95A1.45 1.45 0 1 1 6.25 6.05a1.45 1.45 0 0 1 0 2.9zM19 18.5h-2.5v-4.25c0-1.01-.02-2.31-1.41-2.31-1.41 0-1.63 1.1-1.63 2.24v4.32H11V10h2.4v1.16h.03c.33-.63 1.15-1.3 2.37-1.3 2.54 0 3.2 1.67 3.2 3.84v4.8z" />
+    </svg>
+  );
+}
 
 const STATUS: Record<string, [string, string]> = {
   running: ['En cours', ''], drafting: ['Rédaction', ''], awaiting_angle: ['Choisir un angle', 'warn'], awaiting_approval: ['À valider', 'warn'],
-  approved: ['Validé', 'ok'], published: ['Publié', 'ok'], discarded: ['Écarté', ''], aborted: ['Arrêté', ''], no_news: ['Rien à publier', ''], failed: ['Échec', 'bad'],
+  approved: ['Validé', 'ok'], published: ['Publié', 'ok'], discarded: ['Écarté', ''], aborted: ['Arrêté', ''], expired: ['Expiré', ''], no_news: ['Rien à publier', ''], failed: ['Échec', 'bad'],
 };
 
 export default function Carnet() {
@@ -32,16 +42,39 @@ export default function Carnet() {
   const toggleWatch = run(async () => { const r = await api('/api/carnet/watch', { method: 'POST', body: { active: !data.watch_active } }); setData({ ...data, watch_active: r.watch_active }); });
   const linkedin = run(async () => { const r = await api('/api/linkedin/connect'); location.href = r.url; });
   const unlink = run(async () => { await api('/api/linkedin/connect', { method: 'DELETE' }); setData({ ...data, linkedin: { connected: false } }); setMsg({ tone: 'ok', text: 'Votre compte LinkedIn est déconnecté.' }); });
-  const exportData = run(async () => { await download('/api/carnet/export', 'mon-carnet.json'); });
+  const exportData = run(async () => { await download('/api/carnet/export', 'mon-profil.json'); });
   const wipe = run(async () => {
-    if (!confirm('Supprimer définitivement votre carnet, vos lancements, vos fichiers et votre historique ? Cette action est irréversible.')) return;
+    if (!confirm('Supprimer définitivement votre profil, vos lancements, vos fichiers et votre historique ? Cette action est irréversible.')) return;
     await api('/api/carnet', { method: 'DELETE' }); store.clearCarnet(); location.href = '/';
   });
 
-  if (state === 'nocode') return <div className="band"><div className="inner narrow stack"><h1 style={{ fontSize: 44 }}>Mon carnet</h1><ErrorBox tone="warn" title="Aucun carnet sur cet appareil" focusOnShow={false}><p className="small">Créez votre carnet, ou ouvrez le lien personnel qui se termine par votre code.</p></ErrorBox><div className="actions"><Link className="btn" href="/">Créer mon carnet</Link></div></div></div>;
-  if (state === 'error') return <div className="band"><div className="inner narrow stack"><h1 style={{ fontSize: 44 }}>Mon carnet</h1>{msg && <ErrorBox title="Le carnet ne s’ouvre pas" items={[msg.text]} />}<div className="actions"><button className="btn" onClick={() => { setState('loading'); load(); }}>Réessayer</button><Link className="btn ghost" href="/">Retour à l’accueil</Link></div></div></div>;
+  if (state === 'nocode') return (
+    <>
+      <div className="page-title"><div className="inner">
+        <h1>Mon profil</h1>
+        <p className="lead">Retrouvez ici votre planning de génération, vos contenus et votre connexion LinkedIn.</p>
+      </div></div>
+      <div className="band tight"><div className="inner">
+        <section className="card">
+          <h2>Planning de génération</h2>
+          <p className="muted" style={{ marginTop: 8 }}>Vous n’avez pas encore planifié de génération de contenu.</p>
+          <div className="actions">
+            <Link className="btn" href="/generer">Lancer ou planifier une veille</Link>
+            <Link className="btn ghost" href="/bienvenue?modifier=1">Modifier mon profil éditorial</Link>
+          </div>
+        </section>
+      </div></div>
+    </>
+  );
+  if (state === 'error') return <div className="band"><div className="inner narrow stack"><h1 style={{ fontSize: 44 }}>Mon profil</h1>{msg && <ErrorBox title="Le profil ne s’ouvre pas" items={[msg.text]} />}<div className="actions"><button className="btn" onClick={() => { setState('loading'); load(); }}>Réessayer</button><Link className="btn ghost" href="/">Retour à l’accueil</Link></div></div></div>;
   if (!data) return <div className="band"><div className="inner"><p role="status" className="muted">Chargement…</p></div></div>;
   const p = data.profile;
+  const schedDays: number[] = p.schedule?.days || data.schedule_days || [];
+  const schedTimes: string[] = p.schedule?.times || schedDays.map(() => data.schedule_time || '09:00');
+  const scheduleSummary = schedDays.map((d: number, idx: number) => `${DAYS[d - 1]} à ${schedTimes[idx] || data.schedule_time || '09:00'}`).join(' et ');
+  const isScheduled = p.frequency === 'Twice per week' && data.watch_active;
+  const nextSlot = isScheduled ? nextScheduledSlot(new Date(), p.timezone || 'Europe/Paris', schedDays, data.schedule_time || '09:00', schedTimes) : null;
+
   return (
     <>
       <div className="page-title"><div className="inner">
@@ -51,17 +84,35 @@ export default function Carnet() {
       <div className="band tight"><div className="inner">
         {msg && <ErrorBox tone={msg.tone} title={msg.tone === 'ok' ? msg.text : 'Cette action n’a pas abouti'} items={msg.tone === 'bad' ? [msg.text] : []} />}
         <section className="card">
-          <h2>Veille</h2>
+          <div className="card-head-row">
+            <h2>Planning de génération</h2>
+            <span className={'badge ' + (isScheduled ? 'ok' : '')}>{isScheduled ? 'Planifié' : 'À la demande'}</span>
+          </div>
+          {isScheduled ? (
+            <dl className="facts" style={{ marginTop: 12 }}>
+              <dt>Créneaux actifs</dt><dd>{scheduleSummary} (heure de Paris)</dd>
+              {nextSlot && <><dt>Prochaine veille</dt><dd style={{ textTransform: 'capitalize' }}>{nextSlot.dateLabel} à {nextSlot.time}</dd></>}
+            </dl>
+          ) : (
+            <p className="muted" style={{ marginTop: 8 }}>Vous n’avez pas encore planifié de génération de contenu.</p>
+          )}
+          <div className="actions">
+            <button className="btn" disabled={busy} onClick={launch}>{busy ? 'Lancement…' : 'Lancer une veille maintenant'}</button>
+            <Link className="btn ghost" href="/generer?edit=1">{isScheduled ? 'Modifier le planning' : 'Planifier ma veille'}</Link>
+            {p.frequency === 'Twice per week' && <button className="btn ghost" disabled={busy} onClick={toggleWatch}>{data.watch_active ? 'Mettre en pause' : 'Reprendre ma veille'}</button>}
+          </div>
+        </section>
+        <section className="card">
+          <h2>Profil de veille</h2>
           <dl className="facts" style={{ marginTop: 12 }}>
             <dt>Secteur</dt><dd>{p.industry || 'À préciser'}</dd>
             <dt>Sujets</dt><dd>{p.topics || 'À préciser'}</dd>
             <dt>Langue</dt><dd>{p.language_choice}</dd>
-            <dt>Rythme</dt><dd>{p.frequency === 'Twice per week' ? `Planifiée : ${data.schedule_days.map((d: number) => DAYS[d - 1]).join(' et ')} à ${data.schedule_time} (Paris), ${data.watch_active ? 'active' : 'en pause'}` : 'À la demande'}</dd>
+            <dt>Rythme</dt><dd>{p.frequency === 'Twice per week' ? `${scheduleSummary} (Paris), ${data.watch_active ? 'active' : 'en pause'}` : 'À la demande'}</dd>
           </dl>
           <div className="actions">
-            <button className="btn" disabled={busy} onClick={launch}>{busy ? 'Lancement…' : 'Lancer une veille maintenant'}</button>
-            <Link className="btn ghost" href="/?edit=1">Modifier mon profil</Link>
-            {p.frequency === 'Twice per week' && <button className="btn ghost" disabled={busy} onClick={toggleWatch}>{data.watch_active ? 'Arrêter ma veille' : 'Reprendre ma veille'}</button>}
+            <Link className="btn ghost" href="/generer?edit=1">Modifier mon profil de veille</Link>
+            <Link className="btn ghost" href="/bienvenue?modifier=1">Modifier mon profil éditorial</Link>
           </div>
         </section>
         <section className="card">
@@ -74,17 +125,17 @@ export default function Carnet() {
           )}
         </section>
         <section className="card">
-          <h2>LinkedIn</h2>
+          <h2 className="linkedin-heading"><LinkedInLogo size={24} /><span>LinkedIn</span></h2>
           {data.linkedin.connected
             ? <><p style={{ marginTop: 6 }}>Compte connecté : <strong>{data.linkedin.name || 'oui'}</strong>. Rien ne part seul : chaque publication exige votre clic après validation.</p><div className="actions"><button className="btn ghost" disabled={busy} onClick={unlink}>Déconnecter</button></div></>
-            : <><p className="muted" style={{ marginTop: 6 }}>Connectez votre compte pour publier vos contenus validés. Sans connexion, vous copiez le texte et déposez les fichiers vous-même.</p><div className="actions"><button className="btn" disabled={busy} onClick={linkedin}>Connecter LinkedIn</button></div></>}
+            : <><p className="muted" style={{ marginTop: 6 }}>Connectez votre compte pour publier vos contenus validés. Sans connexion, vous copiez le texte et déposez les fichiers vous-même.</p><div className="actions"><button className="btn" disabled={busy} onClick={linkedin}><LinkedInLogo size={18} /><span>Connecter LinkedIn</span></button></div></>}
         </section>
         <section className="card danger-zone" aria-labelledby="data-title">
           <h2 id="data-title">Vos données</h2>
-          <p className="muted" style={{ marginTop: 6 }}>Vos contenus sont effacés au bout de 30 jours, votre carnet après une longue période sans utilisation. Vous pouvez aussi tout récupérer ou tout supprimer maintenant. <Link href="/confidentialite">En savoir plus</Link></p>
+          <p className="muted" style={{ marginTop: 6 }}>Vos contenus sont effacés au bout de 30 jours, votre profil après une longue période sans utilisation. Vous pouvez aussi tout récupérer ou tout supprimer maintenant. <Link href="/confidentialite">En savoir plus</Link></p>
           <div className="actions">
             <button className="btn ghost" disabled={busy} onClick={exportData}>Télécharger mes données</button>
-            <button className="btn danger" disabled={busy} onClick={wipe}>Supprimer mon carnet et mes données</button>
+            <button className="btn danger" disabled={busy} onClick={wipe}>Supprimer mon profil et mes données</button>
           </div>
         </section>
       </div></div>
