@@ -20,7 +20,7 @@ export class ApiFailure extends Error { constructor(message: string, public erro
 
 const BY_STATUS: Record<number, string> = {
   400: 'Certaines informations sont à corriger. Vérifiez les champs signalés.',
-  401: 'Ce code n’est pas reconnu. Vérifiez votre code d’invitation et le code de votre carnet.',
+  401: 'Votre session n’est plus active. Reconnectez-vous ou rechargez la page.',
   404: 'Ce contenu n’existe plus. Les lancements sont supprimés au bout de 30 jours.',
   409: 'Cette étape a déjà été faite. Actualisez la page pour voir où en est votre contenu.',
   422: 'Cette action n’a pas pu aboutir. Vérifiez les points signalés, puis réessayez.',
