@@ -60,9 +60,10 @@ export const SPECS = {
       "body"
     ],
     "opt": [
-      "cta"
+      "cta",
+      "hashtags"
     ],
-    "note": "Hook line, post body and an optional call to action."
+    "note": "Hook line, post body, an optional call to action, and a hashtags section with 3 to 5 targeted LinkedIn hashtags."
   },
   "LinkedIn post + image": {
     "req": [
@@ -70,9 +71,10 @@ export const SPECS = {
     ],
     "opt": [
       "hook",
-      "cta"
+      "cta",
+      "hashtags"
     ],
-    "note": "Post body plus an image brief. assetInstructions must hold a one-sentence visual description for an editorial illustration with no text inside the image."
+    "note": "Post body, hashtags section (3 to 5 targeted LinkedIn hashtags) plus an image brief. assetInstructions must hold a one-sentence visual description for an editorial illustration with no text inside the image."
   },
   "LinkedIn carousel": {
     "req": ["slide_1", "slide_2", "slide_3"],
@@ -337,6 +339,9 @@ L.push('- Do not add statistics, quotes, testimonials or case-study results that
 L.push('- For each externally sourced claim, return the evidenceId of the numbered passage that directly supports it. Copy the identifier exactly. Do not translate or repeat the passage.');
 L.push('- Only cite the exact URLs listed above. Do not add other links.');
 L.push('- STRICT LANGUAGE RULE: Write 100% of every field strictly in ' + s.language + '. Never mix French and English or keep sentences in the source article language.');
+if (s.format === 'LinkedIn post' || s.format === 'LinkedIn post + image') {
+  L.push('- HASHTAGS: Include a "hashtags" section (or a final line at the end of cta/body) containing 3 to 5 targeted LinkedIn hashtags (for example #Industry #Topic #B2B) strictly in ' + s.language + ', based on the founder industry, keywords and selected news to boost organic reach. Never exceed 5 hashtags or use generic spam tags.');
+}
 L.push('Previous approved subjects to avoid, including paraphrases: '+JSON.stringify((ctx.history||[]).slice(0,30).map(x=>[x.title,x.angle])));
 L.push('Return ONLY a JSON object, no markdown, with this shape:');
 L.push('{"title":"","sections":[{"key":"required key","heading":"","body":""}],"assetInstructions":"","sources":[{"claim":"","evidenceId":"S1-P1"}]}');

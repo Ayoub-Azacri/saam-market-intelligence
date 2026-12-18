@@ -23,7 +23,7 @@ if (d) {
   const byKey = {};
   sections.forEach((x) => { byKey[x.key] = x; });
   spec.req.forEach((k) => { if (!byKey[k] || !byKey[k].body.trim()) problems.push('Missing required section: ' + k); });
-  const allowed = s.format === 'LinkedIn post + image' ? ['hook', 'body', 'cta'] : spec.req.concat(spec.opt);
+  const allowed = s.format === 'LinkedIn post + image' ? ['hook', 'body', 'cta', 'hashtags'] : spec.req.concat(spec.opt);
   sections = allowed.map((key) => byKey[key]).filter(Boolean);
   if (spec.maxLen) sections.forEach((x) => { if (x.body.length > spec.maxLen) problems.push('Section ' + x.key + ' exceeds ' + spec.maxLen + ' characters.'); });
   const evidence = new Map(base.evidence.map((entry) => [entry.id, entry]));
@@ -50,6 +50,37 @@ if (d) {
   if (s.format === 'Newsletter') sections = sections.map(x => ({...x,heading:newsletterLabels[x.key]}));
   if (s.format === 'LinkedIn carousel') sections = sections.map(section => ({...section, heading:'', body:section.body.replace(/\s+/g,' ')}));
   let draftText = sections.map(x => (!social && x.heading ? x.heading + NL : '') + x.body).join(NL + NL);
+  if ((s.format === 'LinkedIn post' || s.format === 'LinkedIn post + image') && !/#[\p{L}\p{N}_]{2,}/u.test(draftText)) {
+    const p = base.ctx?.profile || {};
+    const rawTerms = [
+      ...(Array.isArray(p.keywords) ? p.keywords : String(p.keywords || '').split(/[,;]+/)),
+      ...String(p.industry || '').split(/[,;/]+/),
+      ...String(p.topics || '').split(/[,;]+/),
+    ];
+    const toTag = (raw) => {
+      const words = String(raw || '').trim().split(/[\s\-']+/).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(w => w.length >= 2).slice(0, 3);
+      if (!words.length) return '';
+      const camel = words.map(w => w[0].toUpperCase() + w.slice(1)).join('');
+      return camel.length >= 2 && camel.length <= 28 ? '#' + camel : '';
+    };
+    const seen = new Set();
+    const tags = [];
+    for (const term of rawTerms) {
+      const tag = toTag(term);
+      const normKey = tag.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (tag && !seen.has(normKey)) { seen.add(normKey); tags.push(tag); }
+      if (tags.length >= 4) break;
+    }
+    const defaults = fr ? ['#LinkedInB2B', '#VeilleSectorielle', '#Entrepreneuriat'] : ['#B2B', '#MarketWatch', '#Founders'];
+    for (const dTag of defaults) {
+      if (tags.length >= 3) break;
+      const normKey = dTag.toLowerCase();
+      if (!seen.has(normKey)) { seen.add(normKey); tags.push(dTag); }
+    }
+    const tagLine = tags.slice(0, 5).join(' ');
+    sections.push({ key: 'hashtags', heading: '', body: tagLine });
+    draftText = draftText ? draftText + NL + NL + tagLine : tagLine;
+  }
   if (s.format === 'X thread') draftText = sections.map((x, i) => (i + 1) + '/ ' + x.body).join(NL + NL);
   const ttl = clean(d.title) || (sections.length ? sections[0].heading : '') || (s.format === 'LinkedIn post + image' ? (sections.find(x=>x.key==='hook')?.body || s.angle?.hook || (fr ? 'Publication LinkedIn' : 'LinkedIn post')) : s.format);
   draft = { format: s.format, language: s.language, title: s.format === 'Newsletter' ? (sections.find(x=>x.key==='subject_line')?.body || ttl) : ttl, draftText: draftText, sections: sections, assetInstructions: assetInstructions, sources: sources };
